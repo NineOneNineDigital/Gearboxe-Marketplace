@@ -8,7 +8,6 @@ import { GoogleIcon } from "@/components/ui/google-icon";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Mode = "password" | "second-factor";
@@ -31,7 +30,6 @@ function factorLabel(factor: SignInSecondFactor) {
 export function AdminSignInForm() {
   const { isLoaded, signIn, setActive } = useSignIn();
   const { isLoaded: authLoaded, isSignedIn } = useAuth();
-  const router = useRouter();
   const [mode, setMode] = useState<Mode>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,8 +42,8 @@ export function AdminSignInForm() {
   const resumingSecondFactor = useRef(false);
 
   useEffect(() => {
-    if (authLoaded && isSignedIn) router.replace("/");
-  }, [authLoaded, isSignedIn, router]);
+    if (authLoaded && isSignedIn) window.location.replace("/");
+  }, [authLoaded, isSignedIn]);
 
   // An OAuth callback can return to this page with a pending second factor.
   useEffect(() => {
@@ -71,8 +69,7 @@ export function AdminSignInForm() {
   async function finish(attempt: SignInResource) {
     if (!attempt.createdSessionId || !setActive) throw new Error("No session was created. Please try again.");
     await setActive({ session: attempt.createdSessionId });
-    router.replace("/");
-    router.refresh();
+    window.location.replace("/");
   }
 
   async function selectFactor(factor: SignInSecondFactor) {

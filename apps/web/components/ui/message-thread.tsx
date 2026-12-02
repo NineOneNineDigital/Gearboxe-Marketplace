@@ -212,6 +212,7 @@ export function MessageThread({
               className="flex-1 min-h-[44px] max-h-32 resize-none rounded-lg border-gray-300 focus:border-primary focus:ring-primary"
             />
             <Button
+              aria-label="Send message"
               onClick={handleSendMessage}
               disabled={!newMessage.trim() || isLoading || !contact?.canContact}
               size="sm"

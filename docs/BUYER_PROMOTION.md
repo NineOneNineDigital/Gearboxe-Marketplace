@@ -57,6 +57,14 @@ email delivery and support copy. Confirm the promoted URL is live and the
 inventory examples and locations are current. Record any failure and block
 promotion until resolved or the founder explicitly changes the go/no-go.
 
+December 2 local browser evidence: the public Chrome suite passed 4/4 checks
+against the development app. At 390 × 844, a deliberately empty ZIP search
+offered both a 100-mile expansion and a nationwide option; expanding and then
+going nationwide preserved the keyword filter. The ZIP lookup response was
+fixed in the browser test, and the shared development inventory was not used
+to claim any particular national coverage. Repeat the flow on the protected
+hosted candidate and production release before promoting a public URL.
+
 ## Controlled schedule and pause
 
 - **Before launch:** Founder approves owners, copy, assets, community rules,
@@ -108,6 +116,20 @@ to ad or analytics vendors without separate privacy approval. Do not infer a
 person's exact location from campaign attribution. Confirm privacy, retention,
 consent and access controls before enabling any new tracking.
 
+### Current measurement coverage
+
+| Proposed measure | Current source | What it can establish |
+| --- | --- | --- |
+| Landing visits and campaign source | No dedicated marketplace landing-visit or campaign-source record was found in the web app. | Not measurable from the current internal report. Do not calculate visit-to-signup conversion. |
+| ZIP searches and empty-result recovery | `discoveryAnalytics` stores daily aggregate counts for ZIP entry, zero results, radius expansion, nationwide selection, and listing clicks. | Directional activity counts only. The public mutation is best effort, capped at 10,000 per event per day, and has no visitor or campaign key. |
+| Approved-listing views | `vehicles.recordView` deduplicates by listing, visitor session, and day; seller analytics shows listing view counts. | Listing-level interest, not unique campaign visitors or a cross-step funnel. |
+| Verified buyer signups | Clerk synchronization stores the current email-verification flag on the user row. | Current account state. There is no campaign attribution or reliable verified-signup event timestamp in this report. |
+| First inquiries, seller replies, qualified exchanges | `engagementPairs` records a buyer–listing inquiry pair and first seller response; the admin weekly report separates Active exchanges from Reserved availability questions and supports audited test/spam exclusions. | Directional seven-day demand and response rates. It is capped at 500 pairs per report and begins when tracking started; it cannot be joined to anonymous visits or a channel. |
+
+Until a privacy-reviewed attribution design fills those gaps, publish counts
+with their separate denominators and dates. Do not present them as one
+visitor-to-conversation conversion funnel or rank channels by conversion.
+
 ## Draft copy — founder approval required
 
 **Buyer:** “Explore private-party vehicles on Gearboxe. Browse nationwide, or
@@ -121,3 +143,34 @@ onboarding help is available for participating sellers.”
 Review copy against actual product behavior and inventory immediately before
 publication. Do not imply Gearboxe verifies every seller claim or provides
 inspection, title, or payment services.
+
+## Draft launch assets and placement record
+
+These are proposed organic assets, not approved or published messages. Replace
+`[marketplace URL]` with the verified canonical public URL only after the
+go/no-go decision. Check the live inventory and current policy copy on the day
+each asset is used.
+
+| Asset | Proposed copy | Use and review |
+| --- | --- | --- |
+| National buyer post | “Looking for a private-party car? Browse Gearboxe listings across the U.S. or enter your ZIP to see what's nearby. Early inventory may be concentrated around Raleigh–Durham–Chapel Hill, so expand your search if your area is quiet. [marketplace URL]” | Owned organic social; confirm search, ZIP fallback and current coverage. |
+| Triangle buyer post | “Shopping for a car around Raleigh, Durham or Chapel Hill? Explore current private-party listings on Gearboxe. A verified-email account can message sellers through the marketplace. Browse what is available today: [marketplace URL]” | Local organic social; confirm at least one relevant approved listing before posting. |
+| Seller invitation post | “Eligible private sellers in any U.S. state or DC can create a free Gearboxe listing and submit it for review. No invitation is needed. Selected Triangle sellers may receive additional onboarding help. Get started: [marketplace URL]” | Owned channels; confirm signup, moderation capacity and support route. |
+| Community contribution | “For anyone comparing private-party vehicles, Gearboxe lets you search by ZIP or browse nationwide. Inventory varies by area, with early outreach focused on the Triangle. Here is the current public inventory if community rules allow a link: [marketplace URL]” | Use only after the named owner checks that community's rules and records permission where required. |
+
+Before publication, record each placement in an approved private campaign tracker:
+
+| Field | Entry required |
+| --- | --- |
+| Asset and version | Exact approved text/image version and link destination |
+| Channel and audience | Owned page or specific community; broad geographic audience only |
+| Rule check | Posting rule checked, permission contact if required, and date |
+| Approver and publisher | Named founder approver and named publishing owner |
+| Scheduled and actual time | Time zone, planned time, actual time, or cancellation reason |
+| Inventory check | Date checked, region claim supported, approved-listing count used internally |
+| First-week review | Reach/click context, inquiries, qualified exchanges, moderation/support load, pause decision |
+
+The tracker must not contain buyer ZIPs, private messages, seller documents, or
+contact details. A placement is ready only when the owner, rule check, approved
+asset, live URL and pause contact are filled in. Do not schedule publication
+until the release go/no-go is recorded.

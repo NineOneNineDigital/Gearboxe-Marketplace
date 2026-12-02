@@ -1,9 +1,10 @@
 # Isolated seller-to-buyer browser test plan
 
 **Browser foundation implemented; hosted seller-to-buyer journey not yet passed.**
-The workspace now pins Playwright Test and provides three read-only Chromium public
+The workspace now pins Playwright Test and provides four read-only Chromium public
 smokes: seller entry/inventory navigation, ZIP-to-nationwide search with keyword
-filter preservation, and signed-out wanted-board navigation. The ZIP
+filter preservation, mobile empty-search radius/nationwide recovery, and signed-out
+wanted-board navigation. The ZIP
 lookup response is deterministic; the inventory backend is not mocked. The
 runner requires an explicit loopback or exact-allowlisted staging target before
 opening a browser. Current CI still runs lint, types, Node tests and builds with
@@ -24,6 +25,93 @@ The default runner uses its managed Chromium. On a Mac with Chrome installed,
 screenshots, video and traces because browser artifacts can disclose credentials
 or private content. `test-results` and `playwright-report` are gitignored.
 
+A guarded local authenticated smoke now checks that tagged disposable seller
+and verified-email buyer accounts can sign in, Pending listings remain private,
+and the seller's Pending listing controls do not link to an unavailable public
+page. It uses only the development Clerk and Convex providers configured in
+`apps/web/.env.local` and requires the web server at `http://localhost:3000`.
+Supply paths to a development fixture manifest and a private (mode 0600)
+credential JSON file outside Git, then run:
+
+```sh
+E2E_TARGET_KIND=local E2E_BASE_URL=http://localhost:3000 \
+  E2E_FIXTURE_MANIFEST=/private/tmp/gearboxe-e2e-RUN.json \
+  E2E_CREDENTIALS_FILE=/private/tmp/gearboxe-e2e-RUN-credentials.json \
+  pnpm --filter @gearboxe/web test:e2e:authenticated
+```
+
+The runner refuses other frontend origins and non-development providers.
+Playwright may still write a failure page snapshot; authenticated runs put all
+artifacts in a private temporary directory and must share only a sanitized
+error summary. Never upload the raw artifact or the credential file.
+These two checks do not publish test inventory or replace the full moderated
+seller-to-buyer journey and protected CI gate below.
+
+On December 1, a tagged synthetic development run completed the local
+rejection/correction/resubmission/approval and enhanced title/lien review
+sequence through authorized Convex mutations. A separate guarded Chrome suite
+then passed two checks against the local web app and shared development
+providers: approved public VIN and buyer/seller messaging with unrelated-account
+denial, plus public branded-title and lien disclosures. The seller and buyer
+accounts are disposable development fixtures; the moderator was promoted through
+the audited Users & roles flow. Run the post-approval suite with the same private
+manifest and credential paths with `test:e2e:active`. A subsequent Sold-closeout check
+passed: the direct URL showed only the approved sold summary without the VIN,
+while the buyer could still read the existing conversation. The backend denied
+an unrelated account's direct conversation read and queued generic seller
+notifications. Email outbox records remained `pending`; provider delivery has
+not been verified. Run the pre-approval (`test:e2e:authenticated`) suite while
+both fixtures are Pending, the approved (`test:e2e:active`) suite after both
+become Active, then `test:e2e:sold` while the standard fixture is still Active;
+record it as Sold afterward. These results do not establish an
+isolated hosted CI gate, offer lifecycle, real email delivery, or safe cleanup.
+The synthetic enhanced-review listing was subsequently Withdrawn and verified
+absent from public detail; the standard listing is Sold. Tagged accounts, media,
+and intentionally retained history still require scoped cleanup.
+The founder chose to keep the tagged test moderator as Admin for further
+development signoff; return that account to User during final fixture cleanup.
+
+On December 2, the read-only post-Sold Chrome check passed against the tagged
+development fixtures. An anonymous direct Sold URL showed the limited vehicle
+summary without the former listing title, VIN, photos, or contact controls; its
+similar-cars link reached inventory. The separate Withdrawn URL showed the
+generic unavailable view at a 390 × 844 viewport and its browse link also
+reached inventory. This is local frontend and shared-development backend
+evidence. Other inactive states, deleted-seller links, and the protected hosted
+Preview still need the GBXMRKT-38 signoff matrix.
+
+A second tagged development batch on December 1 replayed the phases with fresh
+VINs and newly processed five-view media. The public Chrome smoke passed 3/3;
+Pending passed 2/2; Active passed 2/2, including direct backend denial of an
+unrelated account reading the actual conversation; and the read-only post-Sold
+check passed 1/1. The combined Sold test did mark the listing Sold and verify
+its public summary, but timed out looking up the buyer's conversation by a
+title that is intentionally replaced after closeout. Its locator now uses the
+fixture vehicle ID; that combined test needs a new Active fixture for a clean
+rerun. `test:e2e:post-sold` can verify the Sold state on an already closed
+fixture without replaying the mutation. The enhanced listing was Withdrawn after testing and verified absent
+from public detail. Generic seller notifications and pending email outbox rows
+were observed; email delivery remains unverified. Workspace lint, types, unit
+tests, and both production builds passed after granting the build access to
+Google Fonts. This is local shared-development evidence, not the isolated
+hosted CI gate required to close GBXMRKT-3.
+An independent review then scoped the Pending seller-control assertions to
+the two fixture IDs.
+
+On December 2, a fresh tagged development seller outside the Triangle submitted
+two synthetic Austin, Texas listings with five processed views each. The scoped
+Pending Chrome suite passed 2/2. The moderator rejected and reviewed the
+standard listing, the seller corrected and resubmitted it, and the moderator
+approved it. The rebuilt-title and outstanding-lien fixture could not be
+approved before enhanced review; it passed after the review decision. Active
+Chrome passed 2/2, covering public VIN and disclosures, buyer save and message,
+seller reply, and unrelated-account denial through the backend. The corrected
+Sold Chrome test passed 1/1, as did the post-Sold/Withdrawn check 1/1. Both
+synthetic listings are now out of public discovery. This run used the local
+frontend and shared development Clerk/Convex resources; isolated hosted CI,
+offer/browser paths, delivery checks, and full cleanup remain open for
+GBXMRKT-3.
+
 For staging, `E2E_TARGET_KIND=staging` also requires `MARKETPLACE_ENV=staging`,
 `E2E_BASE_URL`, `E2E_ALLOWED_FRONTEND_ORIGIN`, `E2E_CONVEX_URL`,
 `E2E_ALLOWED_CONVEX_URL`, `E2E_CLERK_ISSUER`, and
@@ -34,15 +122,19 @@ Convex and Clerk targets; environment values supplied to a test command alone
 cannot prove a deployed build's configuration. The guard is covered by a Node
 test. No staging credentials or target values belong in this document.
 
-The first staging Vercel project shares the existing development Convex and
-Clerk resources. It is an access-protected build and browsing preview only.
+The `dev` Vercel Preview shares the existing development Convex and Clerk
+resources. It is access-protected. Marketplace browsing and a limited signed-in
+favorite/message check have passed with a development account, but the full
+seller-to-buyer journey has not.
 Only approved testers should reach it. It may run the read-only public smokes
 after the operator confirms the deployed target IDs, allowlists and authorized
 test access, but it does not satisfy the signed-in seller-to-buyer journey below.
-The development backend currently permits one `APP_URL` origin for several
-uploads, and a local backend push can change the shared test data/functions.
-Keep the full-journey gate open until multi-origin support and safe test-data
-ownership are implemented and verified, or a separate isolated test environment
+The development backend now permits the exact localhost `APP_URL` and protected
+`DEV_PREVIEW_APP_URL` origins for selected uploads; this does not establish
+safe fixture ownership, provider delivery, or complete browser-flow coverage.
+A local backend push can change the shared test data/functions.
+Keep the full-journey gate open until safe test-data ownership and the supported
+upload/auth paths are verified, or a separate isolated test environment
 is provisioned.
 
 ## Full-journey isolation and prerequisites
@@ -149,6 +241,17 @@ and tagged records to verify the later MVP features:
 These checks require the same staging isolation, real provider wiring and safe
 cleanup as the core journey. The daily inventory email digest is post-launch and
 is not part of this release gate.
+
+On December 2, a local Chrome run with the shared development providers used
+disposable buyer and seller accounts at a 390 × 844 viewport. The buyer posted a
+tagged synthetic wanted request; its public board card omitted the private ZIP.
+The seller replied without selecting a listing. Buyer Pass removed the seller's
+message control after refresh; explicit Reopen restored it. The buyer then
+deleted the public request, and the participant-only thread retained its
+original title and budget. The public test request is gone; the private thread
+remains as ordinary conversation history. This run did not attach photos, test
+notifications or a concurrent send/dismiss race, or use a protected hosted
+frontend. GBXMRKT-43/44/45 remain in review for those checks.
 
 ## Cleanup, evidence and execution
 
