@@ -59,7 +59,7 @@ Production branch; `dev` must be a Preview deployment with `VERCEL_ENV=preview`
 and `MARKETPLACE_ENV=preview`. Scope shared-development variables to the `dev`
 Preview branch only. Vercel supports [branch-specific Preview variables](https://vercel.com/docs/environment-variables#preview-environment-variables).
 Disable the separate staging project's `dev` auto-deployment before relying on
-this path. PR #9 was merged into `dev` at `0599e55c`.
+this path. PR #13 has merged into `dev`.
 
 1. Inventory the existing development Convex deployment and Clerk application
    identities without copying or printing their keys. Confirm that both contain
@@ -82,22 +82,26 @@ this path. PR #9 was merged into `dev` at `0599e55c`.
    target guard by changing its environment values.
 4. Configure the existing Vercel web project's `dev`-specific Preview scope with the shared
    dev Convex URL/site URL, development Clerk keys, a stable `dev` Preview origin
-   as `NEXT_PUBLIC_APP_URL`,
-   disabled popup/offer switches as appropriate, and no production secrets.
+   as `NEXT_PUBLIC_APP_URL`. The shared-dev hosted build preserves this stable
+   origin for share links and metadata, even when Vercel assigns a one-off
+   deployment hostname. Set disabled popup/offer switches as appropriate and
+   use no production secrets.
    The earlier staging project's Production-scoped variables do not transfer
    automatically; verify their names and the new branch scope before deployment.
    Set Node 22, root directory `apps/web`, and workspace file access. The
    backend uses exact `APP_URL` and `DEV_PREVIEW_APP_URL` origins for selected
-   uploads. The founder selected a build and browsing preview first; do not claim
-   full auth/upload journey coverage without disposable fixture ownership and
-   signed-in role checks.
+   uploads. The Preview origin is admitted only when `APP_URL` is localhost and
+   `DEV_PREVIEW_APP_URL` is an exact HTTPS `vercel.app` origin; a production
+   `APP_URL` never admits it. The founder selected a build and browsing preview
+   first; do not claim full auth/upload journey coverage without fixture ownership
+   and signed-in role checks.
 5. Before merging into `dev`, review backend compatibility with the currently
    serving development frontends and update the shared backend from the reviewed
    candidate with `pnpm --filter @gearboxe/web exec convex dev --once` only after
    verifying the CLI targets the intended `dev:` deployment. This affects local
    development immediately. Record the backend code reference and verify its
-   required functions. Then merge the candidate into `dev` after its technical
-   checks pass so the auto-tracking Vercel frontend builds against that
+   required functions. Then merge the candidate into `dev` under the project's
+   approval process so the auto-tracking Vercel frontend builds against that
    backend version. Capture the `dev` Preview URL, frontend commit SHA and
    shared Convex deployment identity. A passing GitHub CI build alone is
    insufficient.

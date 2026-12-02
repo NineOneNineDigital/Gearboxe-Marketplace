@@ -333,7 +333,7 @@ function MyListingsContent() {
                     {popupPaymentsEnabled() && ["active", "approved"].includes(vehicle.status) && <RegisterVehicle vehicleId={vehicle._id} />}
                     {/* Actions */}
                     <div className="flex space-x-2">
-                      <Button
+                      {["active", "approved", "reserved"].includes(vehicle.status) && !expiredActive && <Button
                         asChild
                         variant="outline"
                         size="sm"
@@ -343,7 +343,7 @@ function MyListingsContent() {
                           <Eye className="h-4 w-4 mr-1" />
                           View
                         </Link>
-                      </Button>
+                      </Button>}
                       {["active", "approved", "reserved"].includes(vehicle.status) && !expiredActive && <Button
                         type="button"
                         variant="outline"

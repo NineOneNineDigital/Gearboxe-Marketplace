@@ -28,6 +28,26 @@ test("ZIP starts a 50-mile search and can return to nationwide", async ({ page }
   await expect(page).toHaveURL(url => url.searchParams.get("search") === "Toyota" && !url.searchParams.has("zip") && !url.searchParams.has("latitude") && !url.searchParams.has("longitude") && !url.searchParams.has("radiusMiles"));
 });
 
+test("empty nearby search offers radius expansion and nationwide browsing on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://api.zippopotam.us/us/99501", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ places: [{ latitude: "61.2181", longitude: "-149.9003" }] }),
+  }));
+  await page.goto("/vehicles?search=TEST_ONLY_NO_MATCH_99501");
+  await page.locator("#discovery-zip").fill("99501");
+  await page.getByRole("button", { name: "Search nearby" }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get("zip") === "99501" && url.searchParams.get("radiusMiles") === "50");
+  const expand = page.getByRole("button", { name: "Expand radius to 100 miles" });
+  await expect(expand).toBeVisible();
+  await expect(page.getByRole("button", { name: "View nationwide" }).last()).toBeVisible();
+  await expand.click();
+  await expect(page).toHaveURL(url => url.searchParams.get("radiusMiles") === "100" && url.searchParams.get("search") === "TEST_ONLY_NO_MATCH_99501");
+  await page.getByRole("button", { name: "View nationwide" }).last().click();
+  await expect(page).toHaveURL(url => url.searchParams.get("search") === "TEST_ONLY_NO_MATCH_99501" && !url.searchParams.has("zip") && !url.searchParams.has("latitude") && !url.searchParams.has("longitude"));
+});
+
 test("wanted board is publicly reachable and links to posting", async ({ page }) => {
   await page.goto("/wanted");
   await expect(page.getByRole("heading", { name: "Wanted vehicles" })).toBeVisible();

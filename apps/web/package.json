@@ -10,6 +10,10 @@
     "build:deploy": "node scripts/deploy.mjs",
     "test": "node --experimental-strip-types --test scripts/*.test.mjs",
     "test:e2e:public": "playwright test --config=playwright.public.config.mjs",
+    "test:e2e:authenticated": "playwright test e2e/authenticated/pending.spec.mjs --config=playwright.authenticated.config.mjs",
+    "test:e2e:active": "playwright test e2e/authenticated/active.spec.mjs --config=playwright.authenticated.config.mjs",
+    "test:e2e:sold": "playwright test e2e/authenticated/sold.spec.mjs --config=playwright.authenticated.config.mjs",
+    "test:e2e:post-sold": "playwright test e2e/authenticated/post-sold.spec.mjs --config=playwright.authenticated.config.mjs",
     "start": "next start",
     "lint": "eslint --max-warnings=0",
     "typecheck": "tsc --noEmit --incremental false"

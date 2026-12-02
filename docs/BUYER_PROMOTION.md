@@ -57,6 +57,14 @@ email delivery and support copy. Confirm the promoted URL is live and the
 inventory examples and locations are current. Record any failure and block
 promotion until resolved or the founder explicitly changes the go/no-go.
 
+December 2 local browser evidence: the public Chrome suite passed 4/4 checks
+against the development app. At 390 × 844, a deliberately empty ZIP search
+offered both a 100-mile expansion and a nationwide option; expanding and then
+going nationwide preserved the keyword filter. The ZIP lookup response was
+fixed in the browser test, and the shared development inventory was not used
+to claim any particular national coverage. Repeat the flow on the protected
+hosted candidate and production release before promoting a public URL.
+
 ## Controlled schedule and pause
 
 - **Before launch:** Founder approves owners, copy, assets, community rules,
@@ -107,6 +115,20 @@ Do not send full ZIP codes, message text, private documents, or contact details
 to ad or analytics vendors without separate privacy approval. Do not infer a
 person's exact location from campaign attribution. Confirm privacy, retention,
 consent and access controls before enabling any new tracking.
+
+### Current measurement coverage
+
+| Proposed measure | Current source | What it can establish |
+| --- | --- | --- |
+| Landing visits and campaign source | No dedicated marketplace landing-visit or campaign-source record was found in the web app. | Not measurable from the current internal report. Do not calculate visit-to-signup conversion. |
+| ZIP searches and empty-result recovery | `discoveryAnalytics` stores daily aggregate counts for ZIP entry, zero results, radius expansion, nationwide selection, and listing clicks. | Directional activity counts only. The public mutation is best effort, capped at 10,000 per event per day, and has no visitor or campaign key. |
+| Approved-listing views | `vehicles.recordView` deduplicates by listing, visitor session, and day; seller analytics shows listing view counts. | Listing-level interest, not unique campaign visitors or a cross-step funnel. |
+| Verified buyer signups | Clerk synchronization stores the current email-verification flag on the user row. | Current account state. There is no campaign attribution or reliable verified-signup event timestamp in this report. |
+| First inquiries, seller replies, qualified exchanges | `engagementPairs` records a buyer–listing inquiry pair and first seller response; the admin weekly report separates Active exchanges from Reserved availability questions and supports audited test/spam exclusions. | Directional seven-day demand and response rates. It is capped at 500 pairs per report and begins when tracking started; it cannot be joined to anonymous visits or a channel. |
+
+Until a privacy-reviewed attribution design fills those gaps, publish counts
+with their separate denominators and dates. Do not present them as one
+visitor-to-conversation conversion funnel or rank channels by conversion.
 
 ## Draft copy — founder approval required
 

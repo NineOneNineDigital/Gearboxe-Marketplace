@@ -10,7 +10,6 @@ import { listingReturnPath } from "@/lib/auth-return";
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 export default function SignInPage() {
@@ -22,27 +21,20 @@ export default function SignInPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [returnTo, setReturnTo] = useState("/myAccount");
-  const router = useRouter();
 
   useEffect(() => setReturnTo(listingReturnPath(window.location.search)), []);
 
-  // Redirect if user is already signed in (only once)
+  // A full navigation ensures Clerk's newly active session is available to
+  // the destination page, including when the client router is still hydrating.
   useEffect(() => {
     if (authLoaded && isSignedIn) {
-      // Use setTimeout to avoid race conditions with Next.js router
       const timer = setTimeout(() => {
-        try {
-          router.replace(listingReturnPath(window.location.search));
-        } catch (error) {
-          console.warn("Router navigation failed:", error);
-          // Fallback to window.location if router fails
-          window.location.href = listingReturnPath(window.location.search);
-        }
+        window.location.replace(listingReturnPath(window.location.search));
       }, 100);
 
       return () => clearTimeout(timer);
     }
-  }, [authLoaded, isSignedIn, router]);
+  }, [authLoaded, isSignedIn]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +42,7 @@ export default function SignInPage() {
 
     // Check if user is already signed in
     if (isSignedIn) {
-      router.push(listingReturnPath(window.location.search));
+      window.location.replace(listingReturnPath(window.location.search));
       return;
     }
 
@@ -65,12 +57,7 @@ export default function SignInPage() {
 
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
-        try {
-          router.push(listingReturnPath(window.location.search));
-        } catch (error) {
-          console.warn("Router navigation failed:", error);
-          window.location.href = listingReturnPath(window.location.search);
-        }
+        window.location.replace(listingReturnPath(window.location.search));
       } else {
         setError("Sign in failed. Please check your credentials.");
       }
@@ -85,12 +72,7 @@ export default function SignInPage() {
         errorMessage.includes("session already exists") ||
         errorMessage.includes("already signed in")
       ) {
-        try {
-          router.push(listingReturnPath(window.location.search));
-        } catch (error) {
-          console.warn("Router navigation failed:", error);
-          window.location.href = listingReturnPath(window.location.search);
-        }
+        window.location.replace(listingReturnPath(window.location.search));
         return;
       }
 
