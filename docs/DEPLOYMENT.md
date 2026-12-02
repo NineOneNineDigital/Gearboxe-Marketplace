@@ -13,23 +13,26 @@ The observed `main` merge triggered that Production attempt; recheck the project
 current production-branch mapping before any future merge or release.
 The marketplace's intended canonical origin is `https://gearboxemarket.com`;
 DNS and successful domain assignment have not been verified here. The follow-on
-work in [PR #9](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/9)
-was merged into `dev` at `0599e55c` on November 25. [PR #13](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/13)
-subsequently merged the stable Preview share-origin fix into `dev` at `870e239d`
-on November 26; its Vercel deployment succeeded. The protected `dev`
-Preview has been verified for marketplace browsing and selected signed-in flows;
-this does not establish an isolated staging backend or a healthy Production
-deployment. A separate
-[staging Vercel project](https://vercel.com/nineonenine/gearboxe-marketplace-staging)
-was created and configured on November 25, but the founder subsequently chose
-to deploy `dev` as a Preview in the existing Vercel project instead. Disable
-the separate project's `dev` auto-deployment and move its non-production
-settings to `dev`-specific Preview variables in the existing project.
-The observed seller share post still uses `gearboxe-marketplace-staging.vercel.app`
-because the existing Preview `NEXT_PUBLIC_APP_URL` value points there. A
-`dev`-branch-only Preview override for the protected
-`https://dev-gearboxe-marketplace.vercel.app` origin is prepared but has not
-been saved or verified. Keep the Production value separate.
+work was merged into `dev` through [PR #9](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/9)
+at `0599e55c` on November 25, 2026. GitHub CI passed on head `ea5d600b`;
+the PR branch Preview failed the intentional `dev`-only build guard. The existing
+Vercel project's `dev` Preview deployed successfully at `0599e55c` and serves
+inventory and the Wanted board against shared development Convex `dev:intent-setter-978`.
+Signed-in buyer favorite and synthetic-seller message writes passed on the earlier
+`faf33d94` Preview; full new-feature, upload, seller, and moderator journeys remain
+unverified. Vercel Authentication required login on November 25; a cookie-free request
+redirected to Vercel sign-in. The separate staging Vercel project
+should not auto-deploy `dev`.
+For the shared-dev Preview, set `NEXT_PUBLIC_APP_URL` to its stable protected
+origin; hosted builds preserve that origin for share links and metadata even
+when Vercel assigns a one-off deployment hostname.
+The stable share-origin fix merged in [PR #13](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/13)
+at `870e239d` on November 26. The protected `dev` Preview deployed successfully.
+As observed that day, its seller share post pointed to
+`gearboxe-marketplace-staging.vercel.app` because the configured Preview
+`NEXT_PUBLIC_APP_URL` had that value. Verify a `dev`-branch-only override for
+`https://dev-gearboxe-marketplace.vercel.app`, redeploy, and confirm the post
+link before signing off GBXMRKT-37; leave the Production value alone.
 Never treat a green build as proof that auth, notifications, or deployment wiring works.
 
 ## Environment isolation
@@ -108,6 +111,16 @@ this path. PR #13 has merged into `dev`.
    Confirm access protection is active before sharing the staging URL.
    Keep destructive cleanup scoped to tagged fixtures so ordinary dev work is
    preserved. Record both frontend and backend versions and test results.
+
+The shared development backend now has `APP_URL=http://localhost:3000` and
+`DEV_PREVIEW_APP_URL=https://dev-gearboxe-marketplace.vercel.app` after the
+reviewed PR #9 backend update. The vehicle upload preflight returned 204 for
+the exact Preview origin and 403 for an unrelated origin. This adds one HTTPS
+origin for vehicle media, private ownership documents, wanted-reply photos,
+and photo-request replies without
+changing email-link origins or creating another backend. Malformed, wildcard,
+foreign, and production-domain values fail closed. Vercel Authentication is
+required; use disposable development accounts for upload tests.
 
 Other PR Previews are a separate lane: they require `MARKETPLACE_ENV=preview`, a
 Preview-scoped `preview:` Convex deploy key from a non-production project, and a
