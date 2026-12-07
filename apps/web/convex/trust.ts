@@ -12,6 +12,7 @@ import { assertRevision, assertSubmitReady, listingRevision, nextRevision } from
 import { notifySeller, notifyListingFollowers } from "./notifications";
 import { syncDiscovery } from "./lib/discoveryIndex";
 import { isRecordHeld } from "./lib/retentionHolds";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 async function supportUser(ctx: QueryCtx | MutationCtx) {
   const user = await getCurrentUser(ctx);
   if (!user)
@@ -99,7 +100,7 @@ export const setBlock = mutation({
 export const attestOwnership = mutation({
   args: { vehicleId: v.id("vehicles"), role: v.union(v.literal("owner"), v.literal("authorized")) },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     const vehicle = await ctx.db.get(args.vehicleId);
     if (!vehicle || vehicle.userId !== user._id)
       throw new Error("Listing unavailable");
@@ -452,7 +453,7 @@ export const reviewDocument = mutation({
 export const createDocumentUpload = mutation({
   args: { vehicleId: v.optional(v.id("vehicles")) },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     if (args.vehicleId) {
       const vehicle = await ctx.db.get(args.vehicleId);
       if (!vehicle || vehicle.userId !== user._id)
