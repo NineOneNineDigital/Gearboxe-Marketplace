@@ -4,6 +4,7 @@ export function listingReturnPath(search: string): string {
   if (path && (/^\/vehicles\/[a-z0-9]+(?:\?offer=1)?$/i.test(path) || /^\/myAccount\/new-listing(?:\?edit=[a-z0-9]+)?$/.test(path))) return path;
   if (path && /^\/myAccount\/messages\/[a-z0-9]+\/[a-z0-9]+$/i.test(path)) return path;
   if (path && /^\/myAccount\/messages\?offer=[a-z0-9]+$/i.test(path)) return path;
+  if (path === "/myAccount/my-requests") return path;
   return "/myAccount";
 }
 
