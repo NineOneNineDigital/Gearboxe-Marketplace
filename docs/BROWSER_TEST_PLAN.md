@@ -59,9 +59,11 @@ active, title-matched, and owned by the tagged seller. Enable the offer switch i
 frontend and its matching development backend before running. This test changes
 that listing to Reserved, so do not reuse a listing needed by the Active or
 Sold browser phases. It checks the browser's offer → counter → accept path,
-competing-offer display, new-offer controls, and unrelated-thread view. It does
+competing-offer display, the tagged listing's Reserved badge in nationwide
+search, Reserved structured metadata, new-offer controls, and unrelated-thread
+view. It does
 not prove concurrent acceptance, server-side stale-version denial, notification
-delivery, nationwide/ZIP visibility, isolated staging, or CI readiness. Do not
+delivery, ZIP visibility, isolated staging, or CI readiness. Do not
 run it against production or the shared-development Preview as a substitute
 for the isolated launch gate.
 

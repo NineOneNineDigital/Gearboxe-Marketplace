@@ -158,6 +158,12 @@ test("a counteroffer reserves one listing while another buyer's offer stays priv
     await buyerAPage.goto(`/vehicles/${vehicleId}`);
     await expect(buyerAPage.getByText("This vehicle is Reserved under a nonbinding agreement in principle", { exact: false })).toBeVisible();
     await expect(buyerAPage.getByRole("button", { name: "Make an offer" })).toHaveCount(0);
+    const listingData = JSON.parse(await buyerAPage.locator('script[type="application/ld+json"]').textContent());
+    expect(listingData.offers.availability).toBe("https://schema.org/Reserved");
+
+    await buyerAPage.goto(`/vehicles?search=${encodeURIComponent(manifest.runId)}`);
+    const reservedCard = buyerAPage.getByRole("link", { name: `View ${manifest.offerVehicleTitle}` }).locator("..");
+    await expect(reservedCard.getByText("Reserved", { exact: true })).toBeVisible();
 
     await buyerBPage.goto(buyerBThreadPath);
     const outstanding = buyerBPage.getByRole("region", { name: "Private offer" })
