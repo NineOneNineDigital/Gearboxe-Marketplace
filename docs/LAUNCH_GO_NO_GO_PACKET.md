@@ -20,10 +20,10 @@ date have not been selected.
 The [retention test log](BROWSER_TEST_PLAN.md) reports passing root lint and
 typecheck, 394 web tests, six design-token tests, and both production builds
 after a network-enabled Google Fonts fetch. An independent review found and
-resolved large safety-case read limits. The newer draft [PR #18](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/18)
-head `76b9948d` also passed [GitHub CI](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/47932138633)
-after merging current `dev` and closing direct policy-consent guard gaps in
-ownership evidence and conversation recency. These checks validate code, not a
+resolved large safety-case read limits. Draft [PR #18](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/18)
+includes the restore audit and direct policy-consent guard fixes in ownership
+evidence and conversation recency. Check its latest GitHub CI before review or
+merge. Local checks validate code, not a
 deployed retention job, active policy gate, or production release.
 
 The December 7 local restore audit adds bounded enumeration, explicit Clerk
