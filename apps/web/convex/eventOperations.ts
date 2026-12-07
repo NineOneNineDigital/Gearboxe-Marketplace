@@ -197,7 +197,8 @@ export const listIncidents = query({ args: { eventId: v.id("events"), pagination
 export const resolveIncident = mutation({ args: { incidentId: v.id("eventIncidents"), reason: v.string(), expectedActorId: v.optional(v.id("users")) }, handler: async (ctx, args) => {
   const incident = await ctx.db.get(args.incidentId); if (!incident) throw new Error("Incident not found");
   const { actor } = await requireEventStaff(ctx, incident.eventId, true); assertExpectedActor(actor._id, args.expectedActorId); const reason = operationReason(args.reason);
-  await ctx.db.patch(incident._id, { status: "resolved", updatedAt: Date.now() });
+  if (incident.status === "resolved") return;
+  await ctx.db.patch(incident._id, { status: "resolved", resolvedAt: Date.now(), updatedAt: Date.now() });
   await audit(ctx, actor._id, incident.eventId, "resolve_event_incident", `incident=${incident._id}; ${reason}`);
 } });
 export const requestRefund = mutation({ args: { eventId: v.id("events"), registrationId: v.id("registrations"), reason: v.string(), expectedActorId: v.optional(v.id("users")) }, handler: async (ctx, args) => {
