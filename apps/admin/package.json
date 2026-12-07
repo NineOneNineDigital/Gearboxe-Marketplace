@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
-    "@clerk/nextjs": "^6.33.3",
+    "@clerk/nextjs": "^6.39.3",
     "@radix-ui/react-slot": "^1.2.3",
     "@workspace/design-tokens": "workspace:*",
     "@yudiel/react-qr-scanner": "^2.3.1",

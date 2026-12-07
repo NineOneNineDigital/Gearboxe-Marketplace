@@ -13,6 +13,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 type Mode = "password" | "second-factor";
 type SignInResource = Awaited<ReturnType<NonNullable<ReturnType<typeof useSignIn>["signIn"]>["create"]>>;
 type SignInSecondFactor = NonNullable<SignInResource["supportedSecondFactors"]>[number];
+type CodeSecondFactor = Exclude<SignInSecondFactor, { strategy: "email_link" }>;
+
+function codeFactors(attempt: SignInResource): CodeSecondFactor[] {
+  return (attempt.supportedSecondFactors ?? []).filter(
+    (factor): factor is CodeSecondFactor => factor.strategy !== "email_link",
+  );
+}
 
 function authError(error: unknown) {
   if (isClerkAPIResponseError(error)) {
@@ -21,9 +28,10 @@ function authError(error: unknown) {
   return "Unable to sign in. Please try again.";
 }
 
-function factorLabel(factor: SignInSecondFactor) {
+function factorLabel(factor: CodeSecondFactor) {
   if (factor.strategy === "totp") return "Authenticator app";
   if (factor.strategy === "phone_code") return "Text message";
+  if (factor.strategy === "email_code") return "Email";
   return "Backup code";
 }
 
@@ -35,8 +43,8 @@ export function AdminSignInForm() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [factors, setFactors] = useState<SignInSecondFactor[]>([]);
-  const [selectedFactor, setSelectedFactor] = useState<SignInSecondFactor | null>(null);
+  const [factors, setFactors] = useState<CodeSecondFactor[]>([]);
+  const [selectedFactor, setSelectedFactor] = useState<CodeSecondFactor | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const resumingSecondFactor = useRef(false);
@@ -49,15 +57,18 @@ export function AdminSignInForm() {
   useEffect(() => {
     if (!isLoaded || !signIn || busy || mode !== "password" || signIn.status !== "needs_second_factor" || resumingSecondFactor.current) return;
     resumingSecondFactor.current = true;
-    const available = signIn.supportedSecondFactors ?? [];
+    const available = codeFactors(signIn);
     const factor = available.find((item) => item.strategy === "totp") ?? available[0];
     if (!factor) {
       setError("No supported verification method is available for this account.");
       return;
     }
     setFactors(available);
-    if (factor.strategy === "phone_code") {
-      void signIn.prepareSecondFactor({ strategy: "phone_code", phoneNumberId: factor.phoneNumberId })
+    if (factor.strategy === "phone_code" || factor.strategy === "email_code") {
+      const preparation = factor.strategy === "phone_code"
+        ? { strategy: "phone_code" as const, phoneNumberId: factor.phoneNumberId }
+        : { strategy: "email_code" as const, emailAddressId: factor.emailAddressId };
+      void signIn.prepareSecondFactor(preparation)
         .then(() => { setSelectedFactor(factor); setMode("second-factor"); })
         .catch((caught: unknown) => setError(authError(caught)));
     } else {
@@ -72,10 +83,12 @@ export function AdminSignInForm() {
     window.location.replace("/");
   }
 
-  async function selectFactor(factor: SignInSecondFactor) {
+  async function selectFactor(factor: CodeSecondFactor) {
     if (!isLoaded || !signIn) return;
     if (factor.strategy === "phone_code") {
       await signIn.prepareSecondFactor({ strategy: "phone_code", phoneNumberId: factor.phoneNumberId });
+    } else if (factor.strategy === "email_code") {
+      await signIn.prepareSecondFactor({ strategy: "email_code", emailAddressId: factor.emailAddressId });
     }
     setSelectedFactor(factor);
     setCode("");
@@ -88,7 +101,7 @@ export function AdminSignInForm() {
       return;
     }
     if (attempt.status === "needs_second_factor") {
-      const available = attempt.supportedSecondFactors ?? [];
+      const available = codeFactors(attempt);
       if (!available.length) throw new Error("No supported verification method is available for this account.");
       setFactors(available);
       await selectFactor(available.find((factor) => factor.strategy === "totp") ?? available[0]);
@@ -167,7 +180,7 @@ export function AdminSignInForm() {
         {isSecondFactor && <div className="space-y-2">
           <Label htmlFor="admin-code" className="text-sm font-medium text-gray-700">{selectedFactor ? `${factorLabel(selectedFactor)} code` : "Verification code"}</Label>
           <Input id="admin-code" type="text" inputMode={selectedFactor?.strategy === "backup_code" ? "text" : "numeric"} autoComplete="one-time-code" required value={code} onChange={(event) => setCode(event.target.value)} className="border-gray-300 bg-white text-gray-900" placeholder="Enter your code" />
-          {selectedFactor?.strategy === "phone_code" && <button type="button" disabled={busy} onClick={() => void run(() => selectFactor(selectedFactor))} className="text-sm font-medium text-primary hover:underline disabled:opacity-50">Resend code</button>}
+          {(selectedFactor?.strategy === "phone_code" || selectedFactor?.strategy === "email_code") && <button type="button" disabled={busy} onClick={() => void run(() => selectFactor(selectedFactor))} className="text-sm font-medium text-primary hover:underline disabled:opacity-50">Resend code</button>}
         </div>}
 
         {isSecondFactor && factors.length > 1 && <div className="flex flex-wrap gap-2" aria-label="Verification methods">
