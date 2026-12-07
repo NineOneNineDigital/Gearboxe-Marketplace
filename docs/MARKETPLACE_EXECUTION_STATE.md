@@ -4,7 +4,7 @@
 
 ## Scope and progress
 
-- Linear project **Gearboxe Marketplace MVP Launch** has 46 issues: 7 Done, 17 In Review, 18 In Progress, 3 Backlog, and 1 Canceled. Issue status is not proof of integrated readiness.
+- Linear project **Gearboxe Marketplace MVP Launch** has 46 issues: 9 Done, 18 In Review, 15 In Progress, 3 Backlog, and 1 Canceled. Issue status is not proof of integrated readiness.
 - The founder's November 18 decision places daily inventory digest delivery after launch. GBXMRKT-31, GBXMRKT-39, and GBXMRKT-40 remain Backlog; saved search filters remain in launch scope. The Linear project summary was corrected on December 7 to match that decision.
 - The live Gearboxe vehicle app and popup event launch are separate from this marketplace MVP. No marketplace vehicle purchase funds are processed by Gearboxe.
 
@@ -19,15 +19,16 @@
 
 ## Active assignments and integration state
 
-- `origin/dev` at `8ece3170` includes merged [PR #15](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/15). [Draft PR #16](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/16) carries the guarded offer browser slice; [draft PR #17](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/17) carries the scoped GBXMRKT-46 retention and account-deletion work. Both target `dev` and remain unmerged.
-- The local `/Users/malcolmnunley/NineOneNine/car-market` checkout is on `codex/staging-signoff-2026-12-02` at `15c3a6ba` with uncommitted policy, retention, account deletion, and sharing work. Do not reset or overwrite it.
-- This isolated checkout at `/private/tmp/gearboxe-marketplace-execution` is on `codex/marketplace-offer-e2e` and starts from the same tree as merged `origin/dev`. The GBXMRKT-3 offer browser path is implemented in `apps/web/e2e/authenticated/offers.spec.mjs`; provider-backed verification remains pending.
+- `origin/dev` at `bf810138` includes merged [PR #19](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/19), the focused seller share-card crop fix; its protected Vercel Preview reported Ready. [Draft PR #16](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/16) carries the guarded offer browser slice. [Draft PR #18](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/18) carries retention, account deletion, policy-draft and launch-evidence changes. Duplicate PR #17 was closed in favor of #18. Neither open draft is merged.
+- The local `/Users/malcolmnunley/NineOneNine/car-market` checkout now has the retention work committed on `codex/mvp-retention-review-2026-12-07`, merged forward from `dev`, and the offer browser slice checked out for this documentation correction. Preserve each branch's work.
+- The GBXMRKT-3 offer browser path in `apps/web/e2e/authenticated/offers.spec.mjs` has not run against a provider-backed isolated target. The separate acceptance environment is still missing.
 - No production deployment, live payment, DNS change, or destructive data operation is authorized by this execution snapshot.
 
 ## Verification and immediate next actions
 
 - For PR #16, local lint and typecheck passed; 355 web tests and six token tests passed. The new offer test passed syntax and Playwright discovery checks. GitHub CI run 35 passed lint, types, tests, and both builds. The browser scenario has not run; these checks do not verify the hosted offer journey.
-- For PR #17, focused retention/account-deletion tests (51), local lint/typecheck, 394 web tests, six token tests, and both CI-fixture production builds passed. An independent review found no actionable defect in the scoped diff. GitHub CI run 36 passed. These are code checks, not hosted purge, restore, or participant-access evidence. Fiscal-year purge configuration remains unset.
+- For PR #18, local lint/typecheck, 395 web tests, six token tests, and both CI-fixture production builds passed before the `dev` merge-forward. Independent read-only review found no new actionable defect. These are code checks, not hosted purge, restore, or participant-access evidence. Fiscal-year purge configuration remains unset.
+- PR #19 passed GitHub CI and merged to `dev`; GBXMRKT-37 remains In Review until a signed-in seller verifies the updated card on the protected Preview. The browser is waiting at development Clerk sign-in for that check.
 - Draft PR #16's Vercel Preview failed at `apps/web/scripts/deployment-target.mjs` with `Shared development backend builds require a Vercel Preview on dev`. This is the configured isolation guard rejecting a feature-branch build with shared development providers; it is not a successful staging deployment. Resolve under GBXMRKT-1 by supplying an isolated provider target, without weakening the guard or pointing this branch at production.
 - Execute the offer browser path only with a separate tagged active listing, synthetic seller and two verified test buyers, matched offer switches, and a verified isolated target. Add concurrency, stale-version, notification, and public Reserved-discovery coverage before closing GBXMRKT-3.
 - Record the staging target identities and protection under GBXMRKT-1 without secrets. If provider access or an isolated target is missing, document that blocker and continue independent code review and implementation.
