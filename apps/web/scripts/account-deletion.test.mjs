@@ -24,12 +24,17 @@ const deletion = await import("../convex/accountDeletion.ts");
 const emailRecords = await import("../convex/emailRecords.ts");
 const photoRequestMedia = await import("../convex/photoRequestMedia.ts");
 const wantedMedia = await import("../convex/wantedMedia.ts");
+const conversations = await import("../convex/conversations.ts");
+const messages = await import("../convex/messages.ts");
+const photoRequests = await import("../convex/photoRequests.ts");
+const wantedConversations = await import("../convex/wantedConversations.ts");
 
 function fixture() {
+  let subject = "clerk-owner";
   const owner = { _id: "owner", externalId: "clerk-owner", name: "Private Seller", email: "seller@example.com", phone: "919-555-0100", emailVerified: true, phoneVerified: true, role: "user", createdAt: 1 };
   const vehicle = { _id: "vehicle", userId: "owner", status: "active", title: "Private car", make: "Honda", model: "Pilot", year: 2019, mileage: 100, price: 1000, photos: ["https://example.com/car.jpg"], media: [], description: "Private description", contactInfo: "private phone", vin: "PRIVATEVIN", location: { city: "Raleigh", state: "NC" }, createdAt: 1 };
   const wanted = { _id: "wanted", userId: "owner", status: "active", title: "Wanted family SUV", maxBudget: 28000, zip: "27601", area: "Raleigh, NC", make: "Honda", createdAt: 1 };
-  const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
+  const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", emailVerified: true, role: "user" }, { _id: "outsider", externalId: "clerk-outsider", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], conversations: [], messages: [], photoRequests: [], photoRequestEntries: [], wantedConversations: [], wantedMessages: [], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
   const scheduled = [];
   const deletedStorage = [];
   const query = table => {
@@ -38,7 +43,7 @@ function fixture() {
       gt(field, value) { predicates.push(row => row[field] > value); return builder; } };
     const rows = () => (tables[table] ?? []).filter(row => predicates.every(predicate => predicate(row)));
     const q = { withIndex(_index, filter) { filter(builder); return q; }, order() { return q; },
-      unique: async () => rows()[0] ?? null, first: async () => rows()[0] ?? null, take: async count => rows().slice(0, count),
+      unique: async () => rows()[0] ?? null, first: async () => rows()[0] ?? null, take: async count => rows().slice(0, count), collect: async () => rows(),
       paginate: async ({ numItems, cursor }) => {
         // Model a stable index cursor even when cleanup deletes earlier rows.
         const remaining = rows().filter(row => cursor === null || row._id > cursor).sort((a, b) => a._id.localeCompare(b._id));
@@ -47,14 +52,14 @@ function fixture() {
       } };
     return q;
   };
-  const ctx = { auth: { getUserIdentity: async () => ({ subject: "clerk-owner" }) },
+  const ctx = { auth: { getUserIdentity: async () => subject ? { subject } : null },
     db: { normalizeId: (_table, value) => value, query,
       insert: async (table, fields) => { const id = `${table}-${tables[table].length + 1}`; tables[table].push({ _id: id, ...fields }); return id; },
       get: async id => Object.values(tables).flat().find(row => row._id === id) ?? null,
       patch: async (id, fields) => Object.assign(Object.values(tables).flat().find(row => row._id === id), fields),
       delete: async id => { for (const rows of Object.values(tables)) { const index = rows.findIndex(row => row._id === id); if (index >= 0) rows.splice(index, 1); } } },
     scheduler: { runAfter: async (...args) => scheduled.push(args), runAt: async (...args) => scheduled.push(args) }, storage: { delete: async id => deletedStorage.push(id) } };
-  return { ctx, owner, vehicle, wanted, tables, scheduled, deletedStorage };
+  return { ctx, owner, vehicle, wanted, tables, scheduled, deletedStorage, as: value => { subject = value; } };
 }
 
 test("Clerk deletion creates an idempotent scrubbed tombstone and delayed upsert cannot restore it", async () => {
@@ -92,6 +97,96 @@ test("tombstoned seller content disappears before bounded cleanup finishes", asy
   assert.deepEqual((await wantedApi.browse._handler(f.ctx, { paginationOpts: { cursor: null, numItems: 10 } })).page, []);
   assert.deepEqual(await discovery.sharedListing._handler(f.ctx, { id: "vehicle" }), { kind: "unavailable" });
   await assert.rejects(trust.assertCanContact(f.ctx, "buyer", "owner"), /cannot receive messages/);
+});
+
+test("survivor keeps read-only listing, photo-request, and original wanted history after deletion", async () => {
+  const f = fixture();
+  f.wanted.expiresAt = Date.now() + 86_400_000;
+  Object.assign(f.wanted, { model: "Pilot", yearMin: 2018, maxMileage: 80000 });
+  f.tables.conversations.push({ _id: "listing-thread", vehicleId: "vehicle", participant1Id: "buyer", participant2Id: "owner", lastMessageAt: 10 });
+  f.tables.messages.push({ _id: "listing-message", conversationId: "listing-thread", senderId: "owner", recipientId: "buyer", content: "Earlier listing message", read: false, createdAt: 10 });
+  f.tables.photoRequests.push({ _id: "photo-request", conversationId: "listing-thread", vehicleId: "vehicle", buyerId: "buyer", sellerId: "owner", status: "replied", views: ["interior"], note: "Earlier request", createdAt: 10, updatedAt: 10 });
+  f.tables.photoRequestEntries.push({ _id: "photo-entry", requestId: "photo-request", senderId: "owner", kind: "reply", content: "Earlier private photo", photoIds: ["request-photo"], createdAt: 10 });
+  f.tables.photoRequestPhotos.push({ _id: "request-photo", userId: "owner", requestId: "photo-request", entryId: "photo-entry", detailId: "private-request-blob", status: "ready" });
+  const original = { title: f.wanted.title, maxBudget: f.wanted.maxBudget, area: f.wanted.area,
+    make: f.wanted.make, model: f.wanted.model, yearMin: f.wanted.yearMin, maxMileage: f.wanted.maxMileage };
+  f.tables.wantedConversations.push({ _id: "wanted-thread", requestId: "wanted", buyerId: "owner", sellerId: "buyer", requestSnapshot: original,
+    sellerVehicle: { year: 2020, make: "Honda", model: "Pilot", askingPrice: 25000, mileage: 30000, city: "Raleigh", state: "NC" }, createdAt: 10, lastMessageAt: 10 });
+  f.tables.wantedMessages.push({ _id: "wanted-message", conversationId: "wanted-thread", senderId: "buyer", recipientId: "owner", content: "Earlier wanted reply", photoIds: ["wanted-photo"], read: false, createdAt: 10 });
+  f.tables.wantedReplyPhotos.push({ _id: "wanted-photo", userId: "buyer", requestId: "wanted", conversationId: "wanted-thread", messageId: "wanted-message", detailId: "private-wanted-blob", status: "ready" });
+
+  await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
+  for (const phase of ["vehicles", "wanted", "photoRequestUploads", "wantedReplyUploads"])
+    await deletion.cleanup._handler(f.ctx, { userId: "owner", phase, cursor: null });
+  assert.equal(f.wanted.title, "");
+  assert.deepEqual((await wantedApi.browse._handler(f.ctx, { paginationOpts: { cursor: null, numItems: 10 } })).page, []);
+
+  f.as("clerk-buyer");
+  const listingThreads = await conversations.getConversationsByUser._handler(f.ctx, {});
+  assert.equal(listingThreads[0].otherUserName, "Deleted account");
+  assert.equal(listingThreads[0].vehicleTitle, "Listing no longer public");
+  assert.equal((await messages.getMessagesByConversation._handler(f.ctx, { conversationId: "listing-thread", paginationOpts: { cursor: null, numItems: 10 } })).page[0].content, "Earlier listing message");
+  assert.deepEqual((await photoRequests.listEntries._handler(f.ctx, { requestId: "photo-request", paginationOpts: { cursor: null, numItems: 10 } })).page[0].photoIds, ["request-photo"]);
+  assert.equal(await photoRequestMedia.authorizePhoto._handler(f.ctx, { photoId: "request-photo" }), "private-request-blob");
+  const wantedThread = await wantedConversations.getThread._handler(f.ctx, { conversationId: "wanted-thread" });
+  assert.equal(wantedThread.otherUserName, "Deleted account");
+  assert.equal(wantedThread.canContact, false);
+  assert.deepEqual(wantedThread.conversation.requestSnapshot, original);
+  assert.equal((await wantedConversations.listMessages._handler(f.ctx, { conversationId: "wanted-thread", paginationOpts: { cursor: null, numItems: 10 } })).page[0].content, "Earlier wanted reply");
+  assert.equal(await wantedMedia.authorizePhoto._handler(f.ctx, { photoId: "wanted-photo" }), "private-wanted-blob");
+  await assert.rejects(messages.sendMessage._handler(f.ctx, { recipientId: "owner", vehicleId: "vehicle", content: "New message" }), /cannot receive messages/);
+  await assert.rejects(photoRequests.followUp._handler(f.ctx, { requestId: "photo-request", content: "New follow-up" }), /unavailable|cannot receive messages/i);
+  await assert.rejects(wantedConversations.send._handler(f.ctx, { conversationId: "wanted-thread", content: "New message" }), /cannot receive messages/);
+  assert.equal(f.tables.photoRequestEntries.length, 1);
+
+  f.as("clerk-outsider");
+  await assert.rejects(messages.getMessagesByConversation._handler(f.ctx, { conversationId: "listing-thread", paginationOpts: { cursor: null, numItems: 10 } }), /Conversation not found/);
+  await assert.rejects(photoRequests.listEntries._handler(f.ctx, { requestId: "photo-request", paginationOpts: { cursor: null, numItems: 10 } }), /unavailable/i);
+  await assert.rejects(photoRequestMedia.authorizePhoto._handler(f.ctx, { photoId: "request-photo" }), /Photo unavailable/);
+  await assert.rejects(wantedConversations.getThread._handler(f.ctx, { conversationId: "wanted-thread" }), /Conversation unavailable/);
+  await assert.rejects(wantedMedia.authorizePhoto._handler(f.ctx, { photoId: "wanted-photo" }), /Photo unavailable/);
+
+  f.as(null);
+  await assert.rejects(messages.getMessagesByConversation._handler(f.ctx, { conversationId: "listing-thread", paginationOpts: { cursor: null, numItems: 10 } }), /Authentication required/);
+  await assert.rejects(wantedConversations.getThread._handler(f.ctx, { conversationId: "wanted-thread" }), /Authentication required/);
+});
+
+test("deleting the listing buyer and wanted seller leaves the opposite participant's private history", async () => {
+  const f = fixture();
+  f.vehicle.userId = "buyer";
+  f.wanted.userId = "buyer";
+  Object.assign(f.wanted, { model: "Pilot", yearMin: 2018, maxMileage: 80000 });
+  f.tables.conversations.push({ _id: "listing-thread", vehicleId: "vehicle", participant1Id: "buyer", participant2Id: "owner", lastMessageAt: 10 });
+  f.tables.messages.push({ _id: "listing-message", conversationId: "listing-thread", senderId: "owner", recipientId: "buyer", content: "Buyer inquiry before deletion", read: false, createdAt: 10 });
+  f.tables.photoRequests.push({ _id: "photo-request", conversationId: "listing-thread", vehicleId: "vehicle", buyerId: "owner", sellerId: "buyer", status: "followup", views: ["rear"], createdAt: 10, updatedAt: 10 });
+  f.tables.photoRequestEntries.push({ _id: "photo-entry", requestId: "photo-request", senderId: "buyer", kind: "reply", content: "Private seller reply", photoIds: ["request-photo"], createdAt: 10 });
+  f.tables.photoRequestEntries.push({ _id: "photo-followup", requestId: "photo-request", senderId: "owner", kind: "followup", content: "Earlier follow-up", createdAt: 11 });
+  f.tables.photoRequestPhotos.push({ _id: "request-photo", userId: "buyer", requestId: "photo-request", entryId: "photo-entry", detailId: "seller-private-blob", status: "ready" });
+  const original = { title: f.wanted.title, maxBudget: f.wanted.maxBudget, area: f.wanted.area,
+    make: f.wanted.make, model: f.wanted.model, yearMin: f.wanted.yearMin, maxMileage: f.wanted.maxMileage };
+  f.tables.wantedConversations.push({ _id: "wanted-thread", requestId: "wanted", buyerId: "buyer", sellerId: "owner", requestSnapshot: original,
+    sellerVehicle: { year: 2020, make: "Honda", model: "Pilot", askingPrice: 25000, mileage: 30000, city: "Raleigh", state: "NC" }, createdAt: 10, lastMessageAt: 10 });
+  f.tables.wantedMessages.push({ _id: "wanted-message", conversationId: "wanted-thread", senderId: "owner", recipientId: "buyer", content: "Seller response before deletion", photoIds: ["wanted-photo"], read: false, createdAt: 10 });
+  f.tables.wantedReplyPhotos.push({ _id: "wanted-photo", userId: "owner", requestId: "wanted", conversationId: "wanted-thread", messageId: "wanted-message", detailId: "deleted-seller-blob", status: "ready" });
+
+  await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
+  for (const phase of ["vehicles", "wanted", "photoRequestUploads", "wantedReplyUploads"])
+    await deletion.cleanup._handler(f.ctx, { userId: "owner", phase, cursor: null });
+  f.as("clerk-buyer");
+  assert.equal((await conversations.getConversationsByUser._handler(f.ctx, {}))[0].otherUserName, "Deleted account");
+  assert.equal((await messages.getMessagesByConversation._handler(f.ctx, { conversationId: "listing-thread", paginationOpts: { cursor: null, numItems: 10 } })).page[0].content, "Buyer inquiry before deletion");
+  assert.ok((await photoRequests.listEntries._handler(f.ctx, { requestId: "photo-request", paginationOpts: { cursor: null, numItems: 10 } })).page.some(entry => entry.photoIds.includes("request-photo")));
+  assert.equal(await photoRequestMedia.authorizePhoto._handler(f.ctx, { photoId: "request-photo" }), "seller-private-blob");
+  const wantedThread = await wantedConversations.getThread._handler(f.ctx, { conversationId: "wanted-thread" });
+  assert.equal(wantedThread.otherUserName, "Deleted account");
+  assert.equal(wantedThread.canContact, false);
+  assert.deepEqual(wantedThread.conversation.requestSnapshot, original);
+  assert.equal((await wantedConversations.listMessages._handler(f.ctx, { conversationId: "wanted-thread", paginationOpts: { cursor: null, numItems: 10 } })).page[0].content, "Seller response before deletion");
+  assert.equal(await wantedMedia.authorizePhoto._handler(f.ctx, { photoId: "wanted-photo" }), "deleted-seller-blob");
+  await assert.rejects(messages.sendMessage._handler(f.ctx, { recipientId: "owner", vehicleId: "vehicle", content: "New message" }), /cannot receive messages/);
+  await assert.rejects(photoRequests.reply._handler(f.ctx, { requestId: "photo-request", content: "New photo reply" }), /cannot receive messages/);
+  await assert.rejects(wantedConversations.send._handler(f.ctx, { conversationId: "wanted-thread", content: "New message" }), /cannot receive messages/);
+  assert.equal(f.tables.photoRequestEntries.length, 2);
 });
 
 test("bounded cleanup archives public listings and scrubs wanted source while preserving IDs", async () => {

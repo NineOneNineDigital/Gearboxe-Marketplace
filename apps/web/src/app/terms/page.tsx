@@ -7,7 +7,7 @@ export default function TermsPage() {
   return <PolicyDraft title="Marketplace Terms draft">
     <PolicySection title="About Gearboxe">
       <p>Gearboxe provides a place for private sellers to advertise vehicles and for buyers and sellers to communicate. Gearboxe is not a party to a vehicle sale and does not act as a dealer, broker, lender, title agent, insurer, escrow provider, or holder of vehicle purchase funds. The buyer and seller are responsible for their own inspection, payment, and transfer arrangements.</p>
-      <p><strong>Policy operator:</strong> legal entity name and mailing address to be confirmed before these Terms become effective.</p>
+      <p><strong>Policy operator:</strong> Gearboxe. The mailing address must be confirmed before these Terms become effective.</p>
     </PolicySection>
     <PolicySection title="Accounts and eligibility">
       <p>Public listings can be browsed without an account. Sellers must verify an email address and phone number before submitting a listing. Buyers must verify an email address before saving a listing, messaging, or making an offer where that feature is available. Keep your account information accurate and protect your sign-in credentials.</p>

@@ -5,9 +5,10 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { syncDiscovery } from "./lib/discoveryIndex";
 import { onOfferListingTransition } from "./lib/offerListing";
+import { isRecordHeld } from "./lib/retentionHolds";
 import { removeMedia } from "./mediaRecords";
 
-const phases = ["vehicles", "wanted", "photoPublicSelections", "ownershipUploadLeases", "vinDecodeLimits", "trustRateLimits", "userBlocks", "photoRequestUploads", "wantedReplyUploads", "comparisons", "favorites", "savedSearches", "recentViews", "notifications", "listingNotifications", "emailOutbox", "vehicleMedia", "done"] as const;
+const phases = ["vehicles", "wanted", "photoPublicSelections", "ownershipUploadLeases", "vinDecodeLimits", "trustRateLimits", "userBlocks", "blockedByOthers", "photoRequestUploads", "wantedReplyUploads", "comparisons", "favorites", "savedSearches", "recentViews", "notifications", "listingNotifications", "emailOutbox", "vehicleMedia", "done"] as const;
 type Phase = typeof phases[number];
 const phaseValidator = v.union(...phases.map(phase => v.literal(phase)));
 
@@ -101,9 +102,11 @@ export const cleanup = internalMutation({
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }
-    if (phase === "userBlocks") {
-      const page = await ctx.db.query("userBlocks").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 50 });
-      for (const row of page.page) await ctx.db.delete(row._id);
+    if (phase === "userBlocks" || phase === "blockedByOthers") {
+      const page = phase === "userBlocks"
+        ? await ctx.db.query("userBlocks").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 50 })
+        : await ctx.db.query("userBlocks").withIndex("by_blocked_user", q => q.eq("blockedUserId", userId)).paginate({ cursor, numItems: 50 });
+      for (const row of page.page) if (!await isRecordHeld(ctx, "userBlocks", row._id)) await ctx.db.delete(row._id);
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }

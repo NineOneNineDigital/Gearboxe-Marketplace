@@ -4,13 +4,14 @@ import { mutation, query, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { onOfferListingTransition } from "./lib/offerListing";
 import { currentEvidence, documentRequired, listingReview, rememberReviewTriggers, reviewCleared, reviewTriggers } from "./lib/ownershipReview";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUser, requireAdmin, requireCurrentUser } from "./lib/authorization";
 import { consumeRateLimit } from "./lib/trustGuards";
 import { DOCUMENT_RETENTION_MS, suspiciousIndicators, trustReason, trustText } from "./lib/trustPolicy";
 import { assertRevision, assertSubmitReady, listingRevision, nextRevision } from "./lib/listingLifecycle";
 import { notifySeller, notifyListingFollowers } from "./notifications";
 import { syncDiscovery } from "./lib/discoveryIndex";
+import { isRecordHeld } from "./lib/retentionHolds";
 async function supportUser(ctx: QueryCtx | MutationCtx) {
   const user = await getCurrentUser(ctx);
   if (!user)
@@ -25,6 +26,15 @@ async function audit(ctx: MutationCtx, actorId: Id<"users">, action: string, rea
 } = {}) {
   await ctx.db.insert("adminAuditLog", {
     actorId, action, reason, source: "moderation", createdAt: Date.now(), ...target
+  });
+}
+
+async function archiveIdentityDecision(ctx: MutationCtx, review: Doc<"identityReviews">, supersededAt: number) {
+  if (review.status === "pending") return;
+  await ctx.db.insert("identityReviewHistory", {
+    userId: review.userId, sourceReviewId: review._id, status: review.status,
+    createdAt: review.createdAt, updatedAt: review.updatedAt,
+    reviewerId: review.reviewerId, reason: review.reason, supersededAt,
   });
 }
 async function changeListingStatus(ctx: MutationCtx, vehicle: import("./_generated/dataModel").Doc<"vehicles">, actorId: Id<"users">, status: "archived" | "pending", reason: string) {
@@ -209,8 +219,10 @@ export const requestIdentityReview = mutation({
       return existing._id;
     await consumeRateLimit(ctx, user._id, "support");
     if (existing) {
+      const now = Date.now();
+      await archiveIdentityDecision(ctx, existing, now);
       await ctx.db.patch(existing._id, {
-        status: "pending", updatedAt: Date.now(), reviewerId: undefined, reason: undefined
+        status: "pending", updatedAt: now, reviewerId: undefined, reason: undefined
       });
       return existing._id;
     }
@@ -298,11 +310,17 @@ export const moderateReport = mutation({
   },
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
-    if (!await ctx.db.get(args.reportId))
+    const report = await ctx.db.get(args.reportId);
+    if (!report)
       throw new Error("Case unavailable");
     const reason = trustReason(args.reason);
     const note = trustText(args.note, "Moderation note");
-    await ctx.db.patch(args.reportId, { status: args.status, updatedAt: Date.now() });
+    const now = Date.now();
+    const closed = args.status === "resolved" || args.status === "dismissed";
+    // Notes and repeated submissions must not move an established retention
+    // deadline. A reopened case receives a new deadline when it closes again.
+    const resolvedAt = closed ? (report.status === args.status ? report.resolvedAt ?? now : now) : undefined;
+    await ctx.db.patch(args.reportId, { status: args.status, updatedAt: now, resolvedAt });
     await ctx.db.insert("trustNotes", {
       reportId: args.reportId, adminId: admin._id, note, reason, createdAt: Date.now()
     });
@@ -361,9 +379,20 @@ export const resolveAppeal = mutation({
     if (!appeal)
       throw new Error("Appeal unavailable");
     const response = trustText(args.response, "Support response");
+    const now = Date.now();
+    const resolvedAt = appeal.status === "resolved" ? appeal.resolvedAt ?? now : now;
     await ctx.db.patch(appeal._id, {
-      status: "resolved", response, updatedAt: Date.now()
+      status: "resolved", response, updatedAt: now,
+      resolvedAt,
     });
+    if (appeal.reportId) {
+      const report = await ctx.db.get(appeal.reportId);
+      if (report && (report.status === "resolved" || report.status === "dismissed") &&
+          (report.resolvedAt === undefined || report.resolvedAt < resolvedAt)) {
+        // Keep final case closure after the appeal itself is eventually purged.
+        await ctx.db.patch(report._id, { resolvedAt });
+      }
+    }
     await audit(ctx, admin._id, "appeal_resolved", "Support response issued", { targetUserId: appeal.userId, reportId: appeal.reportId });
   }
 });
@@ -378,8 +407,12 @@ export const reviewIdentity = mutation({
     if (!review)
       throw new Error("Review unavailable");
     const reason = trustText(args.reason, "Review reason");
+    const status = args.verified ? "verified" : "rejected";
+    if (review.status === status && review.reason === reason) return;
+    const now = Date.now();
+    await archiveIdentityDecision(ctx, review, now);
     await ctx.db.patch(review._id, {
-      status: args.verified ? "verified" : "rejected", reviewerId: admin._id, reason, updatedAt: Date.now()
+      status, reviewerId: admin._id, reason, updatedAt: now
     });
     await audit(ctx, admin._id, "identity_reviewed", args.verified ? "verified" : "rejected", { targetUserId: review.userId });
   }
@@ -437,19 +470,26 @@ export const createDocumentUpload = mutation({
 });
 
 export const cleanupDocuments = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const expired = await ctx.db.query("ownershipDocuments").withIndex("by_expiry", q => q.lt("expiresAt", Date.now())).take(100);
-    for (const document of expired) {
+  args: { cursor: v.optional(v.union(v.string(), v.null())), before: v.optional(v.number()) },
+  handler: async (ctx, { cursor, before }) => {
+    const cutoff = before ?? Date.now();
+    const expired = await ctx.db.query("ownershipDocuments").withIndex("by_expiry", q => q.lt("expiresAt", cutoff))
+      .paginate({ cursor: cursor ?? null, numItems: 100 });
+    for (const document of expired.page) {
+      // A preservation hold does not restore ordinary access after expiry.
+      if (await isRecordHeld(ctx, "ownershipDocuments", document._id)) continue;
       await ctx.storage.delete(document.storageId);
       await ctx.db.delete(document._id);
     }
     const leases = await ctx.db.query("ownershipUploadLeases").withIndex("by_expiry", q => q.lt("expiresAt", Date.now())).take(100);
     for (const lease of leases)
       await ctx.db.delete(lease._id);
-    if (expired.length === 100 || leases.length === 100)
-      await ctx.scheduler.runAfter(0, internal.trust.cleanupDocuments, {});
-    await ctx.scheduler.runAfter(0, internal.trust.cleanupDocumentStorage, { cursor: null });
+    if (!expired.isDone) {
+      await ctx.scheduler.runAfter(0, internal.trust.cleanupDocuments, { cursor: expired.continueCursor, before: cutoff });
+    } else {
+      if (leases.length === 100) await ctx.scheduler.runAfter(0, internal.trust.cleanupDocuments, {});
+      await ctx.scheduler.runAfter(0, internal.trust.cleanupDocumentStorage, { cursor: null });
+    }
   }
 });
 

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 export function PolicyDraft({ title, children }: { title: string; children: ReactNode }) {
-  // The founder has not approved this wording or supplied the legal entity/address.
+  // The founder has not approved final wording or supplied the mailing address.
   if (process.env.NODE_ENV !== "development") notFound();
 
   return (
@@ -14,10 +14,10 @@ export function PolicyDraft({ title, children }: { title: string; children: Reac
       <main className="market-shell flex-1 py-12 sm:py-16">
         <div className="mx-auto max-w-3xl space-y-8 text-sm leading-7 text-slate-700">
           <header className="space-y-4">
-            <p className="font-mono text-xs uppercase tracking-widest text-primary">Founder review draft · November 10, 2026</p>
+            <p className="font-mono text-xs uppercase tracking-widest text-primary">Founder review draft · December 3, 2026</p>
             <h1 className="text-4xl font-semibold text-slate-950">{title}</h1>
             <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
-              Draft for review. This is not the effective marketplace policy. The legal entity and mailing address are still to be confirmed.
+              Draft for review. This is not the effective marketplace policy. The mailing address and final retention review are still outstanding.
             </p>
           </header>
           {children}

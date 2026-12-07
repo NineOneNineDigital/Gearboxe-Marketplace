@@ -358,3 +358,48 @@ For the later popup release, event checkout, inventory initialization, webhook s
 and payment recovery follow [Event payments](EVENT_PAYMENTS.md).
 Event staff assignments, historical roster/attendance migrations and on-site
 connectivity checks follow [Popup operations](POPUP_OPERATIONS.md).
+
+
+## Approved retention deployment checks
+
+The December 3 schedule is documented in `ACCOUNT_DELETION.md`. Deploying this
+change registers daily `retention:sweep` and `eventRetention:cleanup` jobs, plus
+the existing ownership-document cleanup. Validate them on an isolated backend
+with synthetic due, not-yet-due, held and unknown-date fixtures before rollout.
+Do not run historical destructive backfills as part of deployment.
+
+`RETENTION_FISCAL_YEAR_END_MONTH` (1–12) and
+`RETENTION_FISCAL_YEAR_END_DAY` (valid recurring day of that month) belong on the
+matching Convex deployment. Both must be deliberately configured before any
+financial purge is eligible. **Leave them unset now:** Gearboxe has not established
+a financial year-end. Invalid/missing values preserve financial records. Final
+transaction timestamps are recorded on newly verified payments/refunds; legacy
+rows without that evidence are retained for reconciliation. A first verified
+observation is a conservative upper bound on settlement, not an invented
+provider settlement timestamp. Event attendance requires a verified `endsAt` or
+cancellation timestamp; a start date does not start the one-year purge clock.
+
+Verify actual Convex and other provider backup schedules, retained snapshots,
+export destinations and access against the rolling 30-day target. Record the
+provider configuration and oldest recoverable backup as evidence. Register each
+operator export and dispose of it after use, no later than 30 days unless a
+specific reviewed hold applies. Application cleanup cannot delete external
+provider backups. After restoring a snapshot, keep access and outbound jobs
+blocked until account tombstones/deletions and expired-record cleanup have been
+replayed from the post-snapshot evidence; verify before reopening traffic.
+These provider checks are outstanding and must not be described as passed.
+
+
+### December 3 provider inspection
+
+Read-only Convex Dashboard inspection found **Backup Never** and **No backups in
+this deployment** for both the shared development deployment
+[`intent-setter-978`](https://dashboard.convex.dev/t/malcolm-nunley/gearboxe-car-bazaar/intent-setter-978/settings/backups)
+and production
+[`avid-walrus-227`](https://dashboard.convex.dev/t/malcolm-nunley/gearboxe-car-bazaar/avid-walrus-227/settings/backups)
+in project `gearboxe-car-bazaar`. The schedule control carries a PRO badge.
+No backup was created, schedule changed, upgrade purchased, or restore run.
+The rolling 30-day backup target is therefore not configured or verified by
+these dashboard settings. This observation covers dashboard-managed snapshots;
+it does not establish provider-internal recovery-copy expiry or inventory
+external exports. Resolve these separately before publishing backup promises.

@@ -26,7 +26,16 @@ export const finish = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.query("stripeWebhookEvents").withIndex("by_event", q => q.eq("eventId", args.eventId)).unique();
     if (!row || row.status === "completed") return;
-    await ctx.db.patch(row._id, { status: args.error ? row.attempts >= 12 ? "failed" : "pending" : "completed", lastError: args.error, nextAttemptAt: Date.now() + Math.min(3_600_000, 30_000 * 2 ** row.attempts), updatedAt: Date.now() });
+    if (!args.error) {
+      // The completed row is only an exact-event replay guard. Reconciliation
+      // reads type/objectId before completion; retry diagnostics are no longer
+      // needed and should not remain in the ledger.
+      await ctx.db.patch(row._id, { status: "completed", type: "", objectId: "", attempts: 0,
+        nextAttemptAt: 0, lastError: undefined, updatedAt: Date.now() });
+      return;
+    }
+    await ctx.db.patch(row._id, { status: row.attempts >= 12 ? "failed" : "pending", lastError: args.error,
+      nextAttemptAt: Date.now() + Math.min(3_600_000, 30_000 * 2 ** row.attempts), updatedAt: Date.now() });
   },
 });
 export const due = internalQuery({ args: {}, handler: async ctx => (await Promise.all(["pending", "processing"].map(status => ctx.db.query("stripeWebhookEvents").withIndex("by_status_due", q => q.eq("status", status).lte("nextAttemptAt", Date.now())).take(25)))).flat() });

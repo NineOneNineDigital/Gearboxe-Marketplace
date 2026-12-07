@@ -50,7 +50,12 @@ async function downloadCard(photoUrl: string, copy: ReturnType<typeof sellerCard
   const scale = Math.max(1200 / photo.naturalWidth, photoHeight / photo.naturalHeight);
   const width = photo.naturalWidth * scale;
   const height = photo.naturalHeight * scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 1200, photoHeight);
+  ctx.clip();
   ctx.drawImage(photo, (1200 - width) / 2, (photoHeight - height) / 2, width, height);
+  ctx.restore();
 
   ctx.fillStyle = "#174e4b";
   ctx.font = "700 30px Arial, sans-serif";

@@ -89,9 +89,19 @@ test('webhook persistence deduplicates provider events and recovers expired proc
   assert.ok(await records.claim._handler(ctx,{eventId:input.eventId}));assert.equal(row.attempts,1);
   assert.equal(await records.claim._handler(ctx,{eventId:input.eventId}),null);
   row.nextAttemptAt=0;assert.ok(await records.claim._handler(ctx,{eventId:input.eventId}));
-  await records.finish._handler(ctx,{eventId:input.eventId,error:'provider_timeout'});assert.equal(row.status,'pending');
+  await records.finish._handler(ctx,{eventId:input.eventId,error:'provider_timeout'});assert.equal(row.status,'pending');assert.equal(row.lastError,'provider_timeout');
   row.nextAttemptAt=0;await records.claim._handler(ctx,{eventId:input.eventId});await records.finish._handler(ctx,{eventId:input.eventId});assert.equal(row.status,'completed');
+  assert.equal(row.eventId,input.eventId);assert.equal(row.type,'');assert.equal(row.objectId,'');
+  assert.equal(row.attempts,0);assert.equal(row.nextAttemptAt,0);assert.equal(row.lastError,undefined);
   await records.finish._handler(ctx,{eventId:input.eventId,error:'late_failure'});assert.equal(row.status,'completed');assert.equal(await records.claim._handler(ctx,{eventId:input.eventId}),null);
+});
+test('failed payment webhooks retain the source and retry diagnostics for operator recovery',async()=>{
+  const records=await import('../convex/paymentWebhookRecords.ts');
+  const row={_id:'webhook',eventId:'evt_failed',type:'refund.updated',objectId:'re_failed',status:'processing',attempts:12,nextAttemptAt:0,createdAt:1,updatedAt:1};
+  const ctx={db:{query:()=>({withIndex:()=>({unique:async()=>row})}),patch:async(_id,args)=>Object.assign(row,args)}};
+  await records.finish._handler(ctx,{eventId:row.eventId,error:'stripe_reconciliation_failed'});
+  assert.equal(row.status,'failed');assert.equal(row.type,'refund.updated');assert.equal(row.objectId,'re_failed');
+  assert.equal(row.attempts,12);assert.equal(row.lastError,'stripe_reconciliation_failed');
 });
 test('signed webhook durably reconciles existing payments while the rollout is disabled',async t=>{
  process.env.NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED = "false";

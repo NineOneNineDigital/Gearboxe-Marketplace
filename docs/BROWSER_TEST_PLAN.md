@@ -112,6 +112,36 @@ frontend and shared development Clerk/Convex resources; isolated hosted CI,
 offer/browser paths, delivery checks, and full cleanup remain open for
 GBXMRKT-3.
 
+On December 2, the protected `dev` Preview at merge commit `8ece3170` passed a
+limited signed-in hosted run using the shared development Clerk and Convex
+resources. An existing development member account rendered the dashboard,
+listings, messages, favorites, notifications, and wanted-request pages without
+an error or sign-in redirect. A tagged saved search persisted after reload and
+was deleted; a favorite persisted after reload and was removed. A fresh tagged
+synthetic seller submitted an Austin listing with five processed photo views.
+The signed-in buyer saw no title, VIN, or contact action while it was Pending.
+After the tagged moderator approved it through the development backend, the
+hosted detail showed the full VIN and buyer actions. The buyer sent one tagged
+inquiry through the hosted UI; the seller received it and a generic in-app
+notice, then replied through an authenticated backend mutation. The buyer saw
+the reply live and after reload; their hosted notification linked to the thread
+without message text. An unrelated disposable account was denied backend read
+access. The seller marked the listing Sold through an authenticated backend
+mutation; the hosted public detail hid its title, VIN and photos while the
+buyer could still read the thread history. The tagged search and favorite were
+removed, and the synthetic listing is no longer in public discovery. The
+development seller account and ordinary conversation history remain tagged for
+later scoped cleanup. This pass does not verify hosted seller/moderator UI,
+email delivery, structured offers, isolated providers, or a CI browser gate.
+
+On December 2, a separate tagged synthetic Austin listing with five processed
+photos passed a local 390 × 844 seller Share check: copied post matched its
+preview, the approved lead image loaded, and the downloaded PNG was 1200 × 1200.
+Visual inspection found that the canvas image bled into the card's text panel;
+the local crop fix was retested and the photo now ends at the panel boundary.
+The synthetic listing was Withdrawn afterward and its public detail was hidden.
+GBXMRKT-37 still needs the fix reviewed and deployed before hosted signoff.
+
 For staging, `E2E_TARGET_KIND=staging` also requires `MARKETPLACE_ENV=staging`,
 `E2E_BASE_URL`, `E2E_ALLOWED_FRONTEND_ORIGIN`, `E2E_CONVEX_URL`,
 `E2E_ALLOWED_CONVEX_URL`, `E2E_CLERK_ISSUER`, and
@@ -259,6 +289,104 @@ frontend. GBXMRKT-43/44/45 remain in review for those checks.
 
 ## Cleanup, evidence and execution
 
+### December 3 buyer-verification check
+
+At local source `15c3a6ba83b2b01fc4fe0fd0af2677303635cd75` with the existing
+uncommitted acceptance-test and sharing-kit changes, all 357 web tests passed.
+The dedicated local frontend used `localhost:3105` with the shared development
+Convex and Clerk providers. A disposable email-verified buyer signed in
+successfully. Clerk rejected changing that account's required primary email to
+unverified with `breaks_instance_invariant`; this is not evidence that the live
+unverified-email path passed. The shared Clerk configuration was not changed.
+
+On the protected `dev-gearboxe-marketplace.vercel.app` frontend, a signed-out
+visitor opened the synthetic Hyundai Tucson listing. The Save and Contact
+seller sign-in links retained the exact listing and conversation destinations.
+Following Save opened the sign-in form, whose Sign up link also retained the
+listing destination. No hosted sign-in was completed in this check, and the
+hosted deployment SHA was not established. Enabled-offer verification remains
+pending: the deployment runbook requires approved policies and verified
+six-month deletion before enabling the matched frontend/backend switches.
+
+### December 3 account-deletion check
+
+Run `deletion-dbc204d4acf8` used three newly created, tagged disposable Clerk
+development accounts and two synthetic wanted requests on
+`dev:intent-setter-978` from 19:38:54 to 19:39:22 UTC on December 3, 2026.
+One participant was the buyer in one conversation and
+the seller in the other. Each seller response attached a generated test photo
+through the real private-upload and processing endpoints. Deleting that
+participant through Clerk synchronized the real deletion webhook to Convex.
+
+Both surviving threads retained their original title, budget, make/model,
+message and photo. Photo downloads matched their pre-deletion SHA-256 hashes
+and retained `private, no-store` caching. New messages and uploads were denied;
+anonymous and unrelated accounts could not read the thread or download its
+photo. The deleted buyer's request disappeared from the public board. At
+390 × 844, the local browser showed “Conversation with Deleted account,” the
+read-only notice, and no message composer or Send message button in both roles.
+
+Private media HTTP checks used the configured allowed `localhost:3000` Origin;
+the separate local browser ran on port 3105. This does not verify photo display
+from the browser's port or a protected hosted frontend. It also does not replace
+the remaining hosted listing/photo-request deletion journey, actual webhook
+redelivery, concurrency, or approved privacy-policy checks. Existing unit tests
+cover both listing/photo-request participant roles and repeated/late callbacks.
+
+All three accounts from the successful run were deleted, and neither synthetic
+request remained on the public board. Accounts from two interrupted setup/assertion
+runs were also deleted and their public cleanup verified. Private synthetic
+conversation history and attached photos remain under the approved retention
+behavior; cleanup did not attempt to erase retained records or unrelated data.
+
+### December 3 hosted follow-up
+
+Vercel's deployment detail confirmed that the tested
+`dev-gearboxe-marketplace.vercel.app` alias points to Preview
+`ATDAZdLeAtyKfWnRXJVRAXKtLeM7`, source
+`8ece317055846b027cfdcef8a97fa806c117e7c9` on `dev`.
+[Deployment evidence](https://vercel.com/nineonenine/gearboxe-marketplace/ATDAZdLeAtyKfWnRXJVRAXKtLeM7).
+These checks still use shared development providers, not an isolated production
+candidate or a CI acceptance gate.
+
+**Wanted conversation retention:** run `hosted-d93069c8b50f` repeated the
+two-role real Clerk deletion and private-media checks with three new disposable
+accounts. The survivor signed in through Clerk's development email-code flow.
+Both hosted conversations showed “Deleted account,” original request context,
+the prior message, and a fully loaded 640 × 480 private image. Neither had a
+message composer or Send message button; the buyer's Pass control was disabled.
+Both also passed at 390 × 844 after reload, with no page overflow. Signing out,
+opening a protected conversation, and completing sign-in returned to that exact
+conversation. This covers the protected-route Clerk return, not the custom
+password form's listing `next` flow or a truly unverified-email account.
+
+The existing internal cleanup recovery function was invoked only for the
+already tombstoned fixture. Both threads remained read-only and their photos
+remained downloadable afterward with the hosted Origin. This is cleanup-restart
+evidence, not a replay of the signed HTTP webhook, a forced interrupted cleanup,
+or a concurrent-write test. All three accounts were deleted at teardown and
+neither test request remained public; attached private test history is retained.
+Development test sign-in follows [Clerk's documented test-email flow](https://clerk.com/docs/guides/development/testing/test-emails-and-phones)
+and does not verify real email delivery.
+
+**Closed listing links:** existing tagged Sold and Withdrawn fixtures were
+opened on the hosted frontend, including signed-out mobile views. Sold showed
+only year/make/model and city/state with “This car has sold”; its similar-cars
+link reached filtered inventory. Withdrawn showed only “Listing unavailable”
+and its browse link reached inventory. Neither main view showed the former
+listing title, VIN, photos or contact controls. Other inactive states and
+deleted-seller links still need their matrix checks.
+
+**Shared comparisons:** run `compare-869e86593220` created a four-car comparison
+through authenticated development mutations. A fifth member was rejected, and
+adding a different favorite left the comparison's four members unchanged.
+The signed-out hosted page showed all four expected cars and prices. Revocation
+through the owner mutation removed the table from the already-open page, and
+reload still showed “This comparison is unavailable.” The test account was
+deleted. Mobile comparison layout, live member price/status changes, unavailable
+members, creator deletion, and the owner UI remain separate checks; viewport
+measurement in this multi-tab check did not establish a mobile comparison pass.
+
 Use staging-only authorized test tooling, scoped by the unique run namespace,
 for cleanup. Because published/sold listings, conversations, offers, moderation
 logs and registration links have intentional retention, ordinary seller delete
@@ -293,3 +421,26 @@ guards; untrusted pull requests must not receive those secrets. A separate
 post-deploy staging invocation must test the candidate's deployed origin and
 record its SHA. The complete signed-in journey and cleanup must pass before
 GBXMRKT-3 can be marked done.
+
+
+### December 3 approved-retention implementation checks
+
+Local implementation on `codex/staging-signoff-2026-12-02` adds bounded daily
+retention sweeps, scoped holds and lifecycle timestamps. Root lint and typecheck
+passed; all 394 web tests and six design-token tests passed. Both production
+builds passed after retrying the Google Fonts download with network access.
+Convex code generation completed; repository typechecks cover the backend. Tests include
+calendar/leap-day boundaries, disabled unknown fiscal-year configuration,
+unknown legacy dates, pending refunds, grouped payment callback safety,
+held records, annual case-review flags, preserved private history and
+150-appeal case cleanup. Independent review identified and resolved unbounded
+nested appeal reads and a large-case cleanup dead end; final review found no
+remaining actionable issue in those paths.
+
+Read-only Convex Dashboard checks found Backup Never and no existing backups
+on both `intent-setter-978` and `avid-walrus-227`. See `DEPLOYMENT.md` for provider
+links and limitations. New retention jobs were not deployed or invoked on
+hosted records. Due-date/hold fixtures, interrupted sweeps, signed webhook
+redelivery, concurrent writes and post-restore replay remain hosted release
+checks. Policy publication still requires the mailing address and final version
+approval/enforcement; fiscal-year configuration stays unset as directed.

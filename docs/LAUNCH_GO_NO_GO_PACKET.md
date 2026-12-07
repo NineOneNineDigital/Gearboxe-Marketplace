@@ -1,0 +1,41 @@
+# Marketplace launch evidence packet
+
+**Working review, updated December 7, 2026. Decision: no go yet.** This is an evidence
+index for [GBXMRKT-19](https://linear.app/mxndev/issue/GBXMRKT-19), not a founder
+release decision. The candidate commit, production deployment, and revised launch
+date have not been selected.
+
+| Gate | Current evidence | Next pass condition | Owner |
+| --- | --- | --- | --- |
+| Retention and account deletion ([GBXMRKT-46](https://linear.app/mxndev/issue/GBXMRKT-46)) | Local retention sweeps, holds, and timestamps are implemented. The December 3 [browser log](BROWSER_TEST_PLAN.md) records two-role hosted wanted-conversation deletion, private-photo rendering, sign-in return, and cleanup restart on Preview `8ece317`. New retention jobs are not deployed. | On an isolated backend, verify due/not-due/held records, interrupted sweep and retry, signed deletion-webhook redelivery, concurrent writes, listing/photo-request deletion, and post-restore replay. Record frontend and backend revisions and fixture cleanup. | Engineering |
+| Policy and consent ([GBXMRKT-2](https://linear.app/mxndev/issue/GBXMRKT-2), [GBXMRKT-26](https://linear.app/mxndev/issue/GBXMRKT-26)) | [Terms](../apps/web/src/app/terms/page.tsx) and [Privacy](../apps/web/src/app/privacy/page.tsx) are development-only drafts. The policy registry is disabled; no final acceptance record can be created. Founder approved retention durations and `Gearboxe`/`help@gearboxe.com`, but not final copy or effective versions. | Obtain public mailing address and exact founder approval; publish immutable versioned text; enable server-side signup evidence and direct-action gating for new accounts while preserving the approved legacy-account exemption; verify hosted signup/API flows. | Founder for copy/address; engineering for activation |
+| Backups and recovery | [Convex development](https://dashboard.convex.dev/t/malcolm-nunley/gearboxe-car-bazaar/intent-setter-978/settings/backups) and [production](https://dashboard.convex.dev/t/malcolm-nunley/gearboxe-car-bazaar/avid-walrus-227/settings/backups) showed **Backup Never / No backups** in a December 3 read-only inspection; scheduling has a PRO badge. [Convex's backup documentation](https://docs.convex.dev/database/backup-restore) lists seven days for manual/daily snapshots and 14 days for weekly snapshots on Pro, shorter than Gearboxe's 30-day target. Provider-internal expiry and external export locations are unknown. | Choose a supported recovery design or revise the target with founder approval. Establish actual backup retention and file inclusion, inventory external exports, rehearse an isolated restore with outbound access blocked until deletion replay, and record the oldest recoverable snapshot. Do not promise the rolling 30-day target until verified. | Founder for target/plan decision; engineering for inventory and rehearsal |
+| Financial retention | Founder has not established a financial year-end. `RETENTION_FISCAL_YEAR_END_MONTH` and `RETENTION_FISCAL_YEAR_END_DAY` stay unset; payment/refund purge is disabled independently of other clocks. | Record the deliberate financial year-end before enabling that purge. Validate actual settlement evidence and unresolved refunds; never derive expiry from row creation or assume December 31. | Founder and accounting owner |
+| Staging and production ([GBXMRKT-1](https://linear.app/mxndev/issue/GBXMRKT-1), [GBXMRKT-3](https://linear.app/mxndev/issue/GBXMRKT-3)) | December 7 read-only Vercel check: protected Marketplace `dev` [Preview](https://vercel.com/nineonenine/gearboxe-marketplace/ATDAZdLeAtyKfWnRXJVRAXKtLeM7) is Ready at `8ece317055846b027cfdcef8a97fa806c117e7c9` and shares development Convex and Clerk. Vercel reports no Marketplace Production deployment; the separate staging project/hostname returns 404. The existing admin project deploys from another repository and is not a verified Marketplace moderator target. | Establish an isolated web/admin acceptance target and backend for destructive and concurrency signoff; record its tested commit, deployment identities, rollback route, domain, auth, email, and safe production smoke results. | Engineering and release owner |
+| Marketplace MVP scope ([GBXMRKT-7](https://linear.app/mxndev/issue/GBXMRKT-7), [GBXMRKT-23](https://linear.app/mxndev/issue/GBXMRKT-23), [GBXMRKT-29](https://linear.app/mxndev/issue/GBXMRKT-29), [GBXMRKT-30](https://linear.app/mxndev/issue/GBXMRKT-30), [GBXMRKT-32](https://linear.app/mxndev/issue/GBXMRKT-32), [GBXMRKT-33](https://linear.app/mxndev/issue/GBXMRKT-33)) | Some hosted wanted, closed-link, and comparison cases passed on Preview `8ece317`; the [browser log](BROWSER_TEST_PLAN.md) names remaining matrix gaps. Offers remain disabled pending policies and expiry verification. | Complete each linked issue's acceptance criteria and isolated buyer/seller/moderator journeys, including offer concurrency and photo-request privacy. Record any unmet requirement explicitly; do not infer completion from a green build. | Engineering and test owner |
+| Moderation and support ([GBXMRKT-13](https://linear.app/mxndev/issue/GBXMRKT-13)) | Founder is primary; trained backup is still TBD. | Name, train, and verify least-privilege backup access and holiday coverage; rehearse one-business-day listing review and safety escalation. | Founder |
+
+## Local verification already recorded
+
+The [retention test log](BROWSER_TEST_PLAN.md) reports passing root lint and
+typecheck, 394 web tests, six design-token tests, and both production builds
+after a network-enabled Google Fonts fetch. An independent review found and
+resolved large safety-case read limits. These checks validate local code, not a
+deployed retention job or a production release.
+
+Convex's documented dashboard snapshots cover table data and optionally file
+storage, but omit code, environment variables, and pending scheduled functions.
+Its [restore documentation](https://docs.convex.dev/database/backup-restore)
+describes a destructive replacement of table data and says files already in the
+destination are not deleted. The recovery rehearsal must therefore check code,
+configuration, pending work, extra stored files, and deletion replay before the
+restored deployment serves users. The documentation does not establish the
+retention of provider-internal recovery copies or the settings of this account.
+
+## Decision record to complete
+
+Before public promotion, record the candidate commit and environment IDs, links
+to every passing gate, named blockers and owners, the rollback plan, support
+coverage, and the founder's dated **go** or **no-go** decision. The earlier
+December 30 target is under review; no replacement date is assumed. A no-go
+keeps public promotion on hold and assigns the next evidence review date.

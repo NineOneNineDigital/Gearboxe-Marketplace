@@ -1,6 +1,6 @@
 # Marketplace policy consent — disabled infrastructure
 
-[GBXMRKT-26](https://linear.app/mxndev/issue/GBXMRKT-26) requires explicit signup acceptance of founder-approved Terms and Privacy versions. As of November 11, 2026, [GBXMRKT-2](https://linear.app/mxndev/issue/GBXMRKT-2) has no approved operator legal name/address, effective wording, immutable version URLs or effective dates. `/terms` and `/privacy` contain development-only review drafts and return 404 outside development. These drafts must never become acceptance evidence.
+[GBXMRKT-26](https://linear.app/mxndev/issue/GBXMRKT-26) requires explicit signup acceptance of founder-approved Terms and Privacy versions. As of December 3, 2026, the founder supplied Gearboxe as the operator name, confirmed the monitored help inbox, and approved retention durations. [GBXMRKT-2](https://linear.app/mxndev/issue/GBXMRKT-2) still needs the public mailing address, final effective wording, immutable version URLs and effective dates. `/terms` and `/privacy` contain development-only review drafts and return 404 outside development. These drafts must never become acceptance evidence.
 
 ## What is implemented
 
@@ -16,16 +16,46 @@ Evidence is stored in the separate `policyAcceptances` table with Convex user ID
 
 Clerk's signed webhook provisions the Convex user independently. It never copies checkbox or unsafe-metadata values into consent evidence. A Clerk account can therefore exist before its Convex user or any acceptance record. Acceptance before provisioning fails without side effects; after provisioning the same explicit action can retry. An unsigned request, missing JWT, unknown account or suspended account cannot record acceptance.
 
-Existing users remain without acceptance evidence and may continue using the marketplace without a new acceptance step, per the founder's November 15 decision. Do not backfill acceptance timestamps or infer acceptance from account creation, sign-in, a prior checkbox, or policy publication. New accounts created after publication still need an acceptance record before protected marketplace actions; define the reliable account cutoff and direct-action enforcement before activation. Records remain separate from user rows and are not cascaded away by the existing Clerk deletion callback. Account deletion and consent retention need the approved privacy/operational decision below before activation.
+Existing users remain without acceptance evidence and may continue using the marketplace without a new acceptance step, per the founder's November 15 decision. Do not backfill acceptance timestamps or infer acceptance from account creation, sign-in, a prior checkbox, or policy publication. New accounts created after publication still need an acceptance record before protected marketplace actions; define the reliable account cutoff and direct-action enforcement before activation. Records remain separate from user rows and are not cascaded away by the existing Clerk deletion callback. Consent evidence now follows the approved account lifetime plus six calendar years after deletion, with scoped holds. Hosted purge verification and effective policy publication remain required.
 
 ## Activation work and decisions still required
 
-1. Founder approves final policy wording, operator identity, immutable versions/URLs, effective dates, and consent retention. Preserve the content at each accepted URL indefinitely for the approved evidence lifetime; do not reuse a version for changed text.
+1. Founder approves final policy wording, operator identity, immutable versions/URLs, effective dates, and the approved consent-retention wording. Preserve the content at each accepted URL throughout the approved evidence lifetime; do not reuse a version for changed text.
 2. Complete the account-provisioning flow and protected-action boundary. The prepared flow allows an authenticated Clerk/Convex account pending consent. New signup actions display a linked policy notice and can record the exact version pair after provisioning; the manual form remains for missing or changed intent. Existing accounts are exempt and must be distinguished reliably from new accounts without inventing acceptance evidence. Direct API calls by new accounts are not gated. Decide which new marketplace actions require current acceptance and which existing obligations, safety and support actions remain available. A route-only gate is insufficient.
 3. Preserve the intended return path and form progress. On version mismatch, reload the current pair, clear the acceptance control, and require a new explicit action. Retry transient provisioning/network failures without substituting a newer pair or creating contradictory evidence.
 4. Document the legacy-account exemption and reliable new-account cutoff. Future material-update re-consent is a separate founder decision: adding a new published version must never silently rewrite old evidence or automatically impose an unapproved update rule.
 5. Complete new-account direct-route and protected-action checks, approved immutable policy routes, and the server registry in one reviewed activation change. An absent registry must fail closed for new signup and protected actions, while exempt legacy accounts retain access. The prepared handoff and disabled primitive alone are not a launch-ready signup gate.
-6. Publish the approved privacy retention statement. Working wording for review: “We keep the policy versions you explicitly accepted, your account identifiers and the acceptance time as evidence of that acceptance. Authorized staff access is restricted and recorded.” Add the founder-approved duration, deletion treatment and purpose before publication; no duration or legal basis has been invented here. There is no consent purge scheduled and no effective-policy records can currently be created.
+6. Publish the approved privacy retention statement. Working wording for review: “We keep the policy versions you explicitly accepted, your account identifiers and the acceptance time as evidence of that acceptance. Authorized staff access is restricted and recorded.” The approved duration is account lifetime plus six calendar years after deletion, subject to specific documented holds. The local daily retention sweep implements that clock; hosted verification remains pending. No effective-policy records can currently be created.
+
+## Founder inputs outstanding as of December 3, 2026
+
+The founder supplied `Gearboxe` as the operator name and `help@gearboxe.com` as
+the policy contact. Use that name exactly; do not invent a corporate suffix.
+The founder confirmed they will monitor this inbox for privacy/deletion requests.
+The public mailing address is still outstanding.
+
+Already approved: no automatic MVP expiry for ordinary conversations and private
+photos; participant-only read-only history after account deletion; original
+wanted title/budget/criteria retained privately; and a separate six-calendar-month
+closed-offer action purge. Do not ask the founder to decide these again.
+
+Before effective publication, present one final Terms/Privacy version for founder
+approval with an effective date and the approved retention table documented in
+`ACCOUNT_DELETION.md`. The December 3 approval covers consent, payments/events,
+safety, identity, audit, privacy requests, exports and inert blocks; these are
+no longer open duration decisions. Raw ownership documents retain their existing
+30-day access expiry and storage cleanup. The founder has no established
+financial year-end; leave financial purge configuration unset until one is
+established rather than assuming December 31. Payment records are retained
+while this prerequisite is missing.
+
+Engineering/operations must establish actual provider backup expiry, export
+locations and disposal, post-restore deletion handling, and scheduled-purge
+evidence. These are verification tasks, not facts for the founder to guess.
+Final publication also requires the new-account cutoff and server-side consent
+enforcement described above. A founder's copy approval alone does not complete
+those technical release gates. The reviewed policy version can take effect with
+the approved launch; no effective date has been assigned yet.
 
 ## Verification before release
 
