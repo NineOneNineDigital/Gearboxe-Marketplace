@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { createClerkClient } = require("@clerk/backend");
+const { ConvexHttpClient } = require("convex/browser");
+const { makeFunctionReference } = require("convex/server");
 
 function fixtures() {
   const manifestPath = process.env.E2E_FIXTURE_MANIFEST;
@@ -18,6 +24,8 @@ function fixtures() {
     !/^[a-f0-9]{24}$/.test(manifest.runId) ||
     !manifest.offerVehicleId ||
     !manifest.offerVehicleTitle ||
+    !manifest.offerVehicleTitle.includes(manifest.runId) ||
+    !manifest.offerBuyerADisplayName?.trim() ||
     manifest.offerVehicleState !== "active" ||
     manifest.offerVehicleId === manifest.vehicleId ||
     manifest.offerVehicleId === manifest.enhancedVehicleId
@@ -45,11 +53,48 @@ function fixtures() {
   };
   return {
     manifest,
+    local,
     seller: account("seller"),
     buyerA: account("buyer-a"),
     buyerB: account("buyer-b"),
     unrelated: account("unrelated"),
   };
+}
+
+async function assertOwnedTaggedOfferFixture(manifest, local) {
+  const clerk = createClerkClient({ secretKey: local.CLERK_SECRET_KEY });
+  for (const role of ["seller", "buyer-a", "buyer-b", "unrelated"]) {
+    const fixture = manifest.users.find(user => user.role === role);
+    if (!fixture?.clerkUserId) throw new Error(`Missing ${role} Clerk fixture ID`);
+    const user = await clerk.users.getUser(fixture.clerkUserId);
+    if (user.privateMetadata?.runId !== (fixture.fixtureRunId || manifest.runId) ||
+        user.privateMetadata?.fixtureRole !== role) {
+      throw new Error(`${role} fixture tag mismatch`);
+    }
+  }
+
+  const publicVehicle = await new ConvexHttpClient(local.NEXT_PUBLIC_CONVEX_URL)
+    .query(makeFunctionReference("vehicles:getPublicVehicleById"), { id: manifest.offerVehicleId });
+  if (!publicVehicle || publicVehicle.status !== "active" ||
+      publicVehicle.title !== manifest.offerVehicleTitle ||
+      !publicVehicle.title.includes(manifest.runId)) {
+    throw new Error("Offer listing is not the tagged active public fixture");
+  }
+
+  const seller = manifest.users.find(user => user.role === "seller");
+  const session = await clerk.sessions.createSession({ userId: seller.clerkUserId });
+  try {
+    const jwt = (await clerk.sessions.getToken(session.id, "convex", 60)).jwt;
+    const client = new ConvexHttpClient(local.NEXT_PUBLIC_CONVEX_URL);
+    client.setAuth(jwt);
+    const sellerVehicles = await client.query(makeFunctionReference("vehicles:getVehiclesByUser"), { userId: publicVehicle.userId });
+    if (!sellerVehicles.some(vehicle => vehicle._id === publicVehicle._id &&
+        vehicle.title === manifest.offerVehicleTitle && vehicle.status === "active")) {
+      throw new Error("Offer listing does not belong to the tagged seller");
+    }
+  } finally {
+    await clerk.sessions.revokeSession(session.id);
+  }
 }
 
 async function signIn(page, account) {
@@ -72,8 +117,9 @@ async function submitOffer(page, vehicleId, dollars) {
 
 test("a counteroffer reserves one listing while another buyer's offer stays private and inactive", async ({ browser }) => {
   test.setTimeout(180_000);
-  const { manifest, seller, buyerA, buyerB, unrelated } = fixtures();
+  const { manifest, local, seller, buyerA, buyerB, unrelated } = fixtures();
   const vehicleId = manifest.offerVehicleId;
+  await assertOwnedTaggedOfferFixture(manifest, local);
   const contexts = [];
   const pageFor = async account => {
     const context = await browser.newContext();
@@ -92,7 +138,7 @@ test("a counteroffer reserves one listing while another buyer's offer stays priv
     const sellerPage = await pageFor(seller);
     await sellerPage.goto("/myAccount/messages");
     await sellerPage.getByRole("link")
-      .filter({ hasText: "Gearboxe Test buyer-a" })
+      .filter({ hasText: manifest.offerBuyerADisplayName })
       .filter({ hasText: manifest.offerVehicleTitle }).click();
     const buyerAOffer = sellerPage.getByRole("region", { name: "Private offer" })
       .filter({ hasText: "$25,000" });

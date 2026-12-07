@@ -52,7 +52,8 @@ test("wanted board is publicly reachable and links to posting", async ({ page })
   await page.goto("/wanted");
   await expect(page.getByRole("heading", { name: "Wanted vehicles" })).toBeVisible();
   const post = page.getByRole("link", { name: "Post a request" });
-  await expect(post).toHaveAttribute("href", "/myAccount/my-requests");
+  await expect(post).toHaveAttribute("href", "/sign-in?next=%2FmyAccount%2Fmy-requests");
   await post.click();
-  await expect(page).toHaveURL(/\/(?:myAccount\/my-requests|sign-in)(?:\?|$)/);
+  await expect(page).toHaveURL(/\/sign-in\?next=%2FmyAccount%2Fmy-requests$/);
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });

@@ -50,9 +50,12 @@ seller-to-buyer journey and protected CI gate below.
 The offer browser slice is available as `test:e2e:offers` for an explicitly
 prepared development fixture. Use the same guarded local target and private
 credential file as above. The manifest must add `offerVehicleId`,
-`offerVehicleTitle`, and `offerVehicleState: "active"` for a **separate**, tagged
-approved listing; it must include verified-email `buyer-a` and `buyer-b`, the
-seller, and an unrelated account. Enable the offer switch in both the local
+`offerVehicleTitle`, `offerBuyerADisplayName`, and `offerVehicleState: "active"`
+for a **separate** approved listing whose exact title includes the manifest
+`runId`. It must include verified-email `buyer-a` and `buyer-b`, the seller,
+and an unrelated account. Before the first offer, the test checks each Clerk
+account's synthetic role/run tag and verifies that the live public listing is
+active, title-matched, and owned by the tagged seller. Enable the offer switch in both the local
 frontend and its matching development backend before running. This test changes
 that listing to Reserved, so do not reuse a listing needed by the Active or
 Sold browser phases. It checks the browser's offer → counter → accept path,
