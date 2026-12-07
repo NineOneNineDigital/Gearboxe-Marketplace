@@ -6,6 +6,12 @@ Public listing, wanted-request, and comparison-link reads check the owner's tomb
 
 Email delivery checks the user's tombstone once when claiming an outbox row and again immediately before calling the provider. A deletion committed after that final check may still race with an in-flight provider call; provider cancellation cannot be guaranteed after submission.
 
+Vehicle-photo upload and processing now recheck the owner's tombstone at each
+write stage. A deletion between a leased upload, source storage, variant
+generation or finalization cancels the upload and discards unattached media;
+the action cleanup avoids deleting a stored variant twice. This has local
+stage and action-level race tests, but still needs a hosted concurrency check.
+
 The founder approved the retention schedule below on December 3, 2026. Account deletion starts only the clocks explicitly tied to deletion; it does not erase payment or safety evidence immediately. The separate six-calendar-month closed-offer action purge is unchanged. These changes are implemented locally; the new retention jobs have not been deployed or exercised against hosted data.
 
 ## Approved record schedule

@@ -35,8 +35,13 @@ export const processUpload = internalAction({
       }
       return await ctx.runMutation(internal.mediaRecords.complete, { mediaId });
     } catch {
-      for (const id of created) await ctx.storage.delete(id);
-      await ctx.runMutation(internal.mediaRecords.discard, { mediaId });
+      // Discard removes recorded variants and the source. A variant created
+      // just before a failed recordVariant call is not in the media row yet.
+      try {
+        await ctx.runMutation(internal.mediaRecords.discard, { mediaId });
+      } finally {
+        for (const id of created) if (await ctx.storage.get(id)) await ctx.storage.delete(id);
+      }
       throw new Error("Photo could not be processed. Use a valid JPEG, PNG or WebP image and retry.");
     }
   },

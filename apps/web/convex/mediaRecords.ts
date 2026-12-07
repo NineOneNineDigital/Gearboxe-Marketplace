@@ -28,6 +28,8 @@ export const claimUpload = internalMutation({
   handler: async (ctx, { token }) => {
     const media = await ctx.db.query("vehicleMedia").withIndex("by_token", q => q.eq("token", token)).unique();
     if (!media || media.status !== "awaiting" || Date.now() - media.createdAt > 60 * 60 * 1000) throw new Error("Upload link expired; retry the upload");
+    const owner = await ctx.db.get(media.userId);
+    if (!owner || owner.deletedAt !== undefined) throw new Error("Upload cancelled");
     await ctx.db.patch(media._id, { status: "uploading" });
     return media._id;
   },
@@ -38,6 +40,8 @@ export const recordSource = internalMutation({
   handler: async (ctx, { mediaId, storageId }) => {
     const media = await ctx.db.get(mediaId);
     if (!media || media.status !== "uploading" || media.expiresAt < Date.now()) throw new Error("Upload expired; retry");
+    const owner = await ctx.db.get(media.userId);
+    if (!owner || owner.deletedAt !== undefined) throw new Error("Upload cancelled");
     await ctx.db.patch(mediaId, { sourceId: storageId, status: "uploaded" });
   },
 });
@@ -57,6 +61,8 @@ export const recordVariant = internalMutation({
   handler: async (ctx, { mediaId, storageId, kind }) => {
     const media = await ctx.db.get(mediaId);
     if (!media || media.status !== "processing") throw new Error("Upload cancelled");
+    const owner = await ctx.db.get(media.userId);
+    if (!owner || owner.deletedAt !== undefined) throw new Error("Upload cancelled");
     await ctx.db.patch(mediaId, kind === "thumbnail" ? { thumbnailId: storageId } : { detailId: storageId });
   },
 });
@@ -66,6 +72,8 @@ export const complete = internalMutation({
   handler: async (ctx, { mediaId }) => {
     const media = await ctx.db.get(mediaId);
     if (!media || media.status !== "processing" || !media.thumbnailId || !media.detailId) throw new Error("Upload cancelled");
+    const owner = await ctx.db.get(media.userId);
+    if (!owner || owner.deletedAt !== undefined) throw new Error("Upload cancelled");
     const url = await ctx.storage.getUrl(media.detailId);
     const thumbnailUrl = await ctx.storage.getUrl(media.thumbnailId);
     if (!url || !thumbnailUrl) throw new Error("Photo storage unavailable");
