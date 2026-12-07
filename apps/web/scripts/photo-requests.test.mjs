@@ -3,6 +3,7 @@ import test from "node:test";
 import { registerHooks } from "node:module";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) {
@@ -35,10 +36,10 @@ function fixture() {
     userBlocks: [], trustRateLimits: [], offerCycles: [], offerThreads: [], notifications: [], emailOutbox: [],
   };
   const clone = structuredClone;
-  const query = table => {
+  const queryFor = (source, onRead = () => {}) => table => {
     const predicates = []; let descending = false;
     const builder = { eq(field, value) { predicates.push(row => row[field] === value); return builder; } };
-    const rows = () => { const selected = (tables[table] ?? []).filter(row => predicates.every(fn => fn(row))); return clone(descending ? [...selected].reverse() : selected); };
+    const rows = () => { const selected = (source[table] ?? []).filter(row => predicates.every(fn => fn(row))); onRead(table, predicates); return clone(descending ? [...selected].reverse() : selected); };
     const q = {
       withIndex(_name, filter) { filter(builder); return q; }, order(direction) { descending = direction === "desc"; return q; },
       unique: async () => { const selected = rows(); assert.ok(selected.length <= 1); return selected[0] ?? null; },
@@ -50,14 +51,43 @@ function fixture() {
   const ctx = {
     auth: { getUserIdentity: async () => actor ? { subject: `clerk-${actor}` } : null },
     db: {
-      query, get: async id => clone(Object.values(tables).flat().find(row => row._id === id) ?? null),
+      query: table => queryFor(tables)(table), get: async id => clone(Object.values(tables).flat().find(row => row._id === id) ?? null),
       insert: async (table, fields) => { const id = `row-${++seq}`; (tables[table] ??= []).push({ _id: id, ...clone(fields) }); return id; },
       patch: async (id, fields) => { const row = Object.values(tables).flat().find(item => item._id === id); assert.ok(row); Object.assign(row, clone(fields)); },
     },
     scheduler: { runAfter: async () => {} },
   };
   const mutate = async (fn, args) => { const before = clone(tables); try { return await fn._handler(ctx, args); } catch (error) { tables = before; throw error; } };
-  return { ctx, mutate, rows: table => tables[table], as: who => { actor = who; } };
+  // Stage a real handler on an isolated snapshot. Commit verifies each document and
+  // indexed range it read is unchanged, like Convex's optimistic transactions.
+  const stage = async (fn, args) => {
+    const before = clone(tables), local = clone(before), reads = new Map(), ranges = [];
+    const find = (source, id) => Object.values(source).flat().find(row => row._id === id) ?? null;
+    const observeRange = (table, predicates) => {
+      const original = clone((before[table] ?? []).filter(row => predicates.every(match => match(row))));
+      ranges.push({ table, predicates, original });
+    };
+    const transactionCtx = { ...ctx, auth: { getUserIdentity: async () => actor ? { subject: `clerk-${actor}` } : null }, db: {
+      query: queryFor(local, observeRange),
+      get: async id => { if (!reads.has(id) && find(before, id)) reads.set(id, clone(find(before, id))); return clone(find(local, id)); },
+      insert: async (table, fields) => { const id = `row-${++seq}`; (local[table] ??= []).push({ _id: id, ...clone(fields) }); return id; },
+      patch: async (id, fields) => { const row = find(local, id); assert.ok(row); Object.assign(row, clone(fields)); },
+    } };
+    const result = await fn._handler(transactionCtx, args);
+    return { result, reads, ranges, commit() {
+      for (const [id, original] of reads) assert.deepEqual(find(tables, id), original, `transaction conflict on ${id}`);
+      for (const { table, predicates, original } of ranges)
+        assert.deepEqual((tables[table] ?? []).filter(row => predicates.every(match => match(row))), original, `transaction conflict on ${table} range`);
+      for (const [table, rows] of Object.entries(local)) {
+        const originals = new Map((before[table] ?? []).map(row => [row._id, row]));
+        for (const row of rows) {
+          if (originals.has(row._id) && !isDeepStrictEqual(row, originals.get(row._id))) Object.assign(find(tables, row._id), clone(row));
+          else if (!originals.has(row._id)) (tables[table] ??= []).push(clone(row));
+        }
+      }
+    } };
+  };
+  return { ctx, mutate, stage, rows: table => tables[table], as: who => { actor = who; } };
 }
 
 test("verified buyer opens one private multi-view request and follows up only after seller reply", async () => {
@@ -246,6 +276,59 @@ test("manual reservation preserves seller replies and declines; reactivation sta
   await assert.rejects(f.mutate(requests.followUp, { requestId: first.requestId, content: "A second angle please." }), /unavailable/);
   const second = await f.mutate(requests.open, { vehicleId, views: ["Second angle"] });
   assert.notEqual(second.requestId, first.requestId);
+});
+
+test("overlapping opens conflict on the empty buyer-listing pair before retry enforces one open request", async () => {
+  const f = fixture();
+  const first = await f.stage(requests.open, { vehicleId, views: ["Front seats"] });
+  const second = await f.stage(requests.open, { vehicleId, views: ["Engine bay"] });
+  assert.ok(first.ranges.some(range => range.table === "photoRequestPairs" && range.original.length === 0));
+  assert.ok(second.ranges.some(range => range.table === "photoRequestPairs" && range.original.length === 0));
+  first.commit();
+  assert.throws(() => second.commit(), /transaction conflict on photoRequestPairs range/);
+  await assert.rejects(f.mutate(requests.open, { vehicleId, views: ["Engine bay"] }), /open photo request/);
+  assert.equal(f.rows("photoRequests").length, 1);
+  assert.equal(f.rows("photoRequestPairs").length, 1);
+  assert.equal(f.rows("photoRequestPairs")[0].openRequestId, first.result.requestId);
+});
+
+test("overlapping open and follow-up cannot commit after manual reservation; retry sees the pause", async () => {
+  const f = fixture();
+  const { requestId } = await f.mutate(requests.open, { vehicleId, views: ["Front seats"] });
+  f.as("seller"); await f.mutate(requests.reply, { requestId, content: "I can send that view." });
+  f.as("other");
+  const opening = await f.stage(requests.open, { vehicleId, views: ["Engine bay"] });
+  f.as("buyer");
+  const followUp = await f.stage(requests.followUp, { requestId, content: "Please include the rear seats." });
+  assert.ok(opening.reads.has(vehicleId));
+  assert.ok(followUp.reads.has(vehicleId));
+  // The listing transition commits while both photo-request transactions are in flight.
+  f.rows("vehicles")[0].status = "reserved";
+  assert.throws(() => opening.commit(), /transaction conflict on vehicle-1/);
+  assert.throws(() => followUp.commit(), /transaction conflict on vehicle-1/);
+  f.as("other"); await assert.rejects(f.mutate(requests.open, { vehicleId, views: ["Engine bay"] }), /unavailable/);
+  f.as("buyer"); await assert.rejects(f.mutate(requests.followUp, { requestId, content: "Please include the rear seats." }), /unavailable/);
+  assert.equal(f.rows("photoRequests").length, 1);
+  assert.equal(f.rows("photoRequests")[0].status, "replied");
+  assert.equal(f.rows("photoRequestEntries").filter(entry => entry.kind === "followup").length, 0);
+});
+
+test("overlapping requests retry against accepted-buyer reservation, not stale Active eligibility", async () => {
+  const f = fixture();
+  f.as("other");
+  const losingOpen = await f.stage(requests.open, { vehicleId, views: ["Engine bay"] });
+  f.as("buyer");
+  const winningOpen = await f.stage(requests.open, { vehicleId, views: ["Front seats"] });
+  f.rows("offerCycles").push({ _id: "cycle-1", vehicleId, winner: "offer-1" });
+  f.rows("offerThreads").push({ _id: "offer-1", vehicleId, buyerId: "buyer", status: "reserved" });
+  f.rows("vehicles")[0].status = "reserved";
+  assert.throws(() => losingOpen.commit(), /transaction conflict on vehicle-1/);
+  assert.throws(() => winningOpen.commit(), /transaction conflict on vehicle-1/);
+  f.as("other"); await assert.rejects(f.mutate(requests.open, { vehicleId, views: ["Engine bay"] }), /unavailable/);
+  f.as("buyer");
+  const { requestId } = await f.mutate(requests.open, { vehicleId, views: ["Front seats"] });
+  assert.equal(f.rows("photoRequests").length, 1);
+  assert.equal(f.rows("photoRequests")[0]._id, requestId);
 });
 
 test("stale buyer controls cannot open or follow up after a reservation transition", async () => {
