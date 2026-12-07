@@ -10,7 +10,8 @@ test("sign-in return path accepts public listings and exact seller editor destin
   }
   const conversation = "/myAccount/messages/vehicle123/seller456";
   assert.equal(listingReturnPath(`?next=${encodeURIComponent(conversation)}`), conversation);
-  for (const next of ["//outside.example", "https://outside.example", "/myAccount", "/vehicles/id?admin=1", "/vehicles/id?offer=1&next=https://outside.example", "/vehicles/id?offer=%2Foutside.example", "/vehicles/id/extra", "/vehicles/%2foutside.example", "/myAccount/new-listing?edit=abc&next=https://example.test", "/myAccount/new-listing?edit=%2Foutside.example", "/myAccount/messages/vehicle/seller?next=https://example.test", "/myAccount/messages/vehicle/%2Foutside.example"]) {
+  assert.equal(listingReturnPath("?next=%2FmyAccount%2Fmy-requests"), "/myAccount/my-requests");
+  for (const next of ["//outside.example", "https://outside.example", "/myAccount", "/myAccount/my-requests?next=https://outside.example", "/myAccount/my-requests/other", "/vehicles/id?admin=1", "/vehicles/id?offer=1&next=https://outside.example", "/vehicles/id?offer=%2Foutside.example", "/vehicles/id/extra", "/vehicles/%2foutside.example", "/myAccount/new-listing?edit=abc&next=https://example.test", "/myAccount/new-listing?edit=%2Foutside.example", "/myAccount/messages/vehicle/seller?next=https://example.test", "/myAccount/messages/vehicle/%2Foutside.example"]) {
     assert.equal(listingReturnPath(`?next=${encodeURIComponent(next)}`), "/myAccount");
   }
 });
