@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireAdmin, requireCurrentUser } from "./lib/authorization";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 import { consumeRateLimit } from "./lib/trustGuards";
 import { trustReason, trustText } from "./lib/trustPolicy";
 import { enqueueNotification } from "./notifications";
@@ -70,7 +71,7 @@ export const create = action({
 export const createResolved = internalMutation({
   args: { ...requestFields, area: v.string() },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     if (!user.emailVerified) throw new Error("Verify your email before posting a wanted request.");
     const values = validated(args);
     await consumeRateLimit(ctx, user._id, "wantedCreation");
@@ -96,6 +97,7 @@ export const editResolved = internalMutation({
   args: { id: v.id("wantedRequests"), ...requestFields, area: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.id);
+    await requireMarketplaceConsent(ctx);
     if (row.status === "removed") throw new Error("This request was removed by the safety team.");
     const { id, ...fields } = args;
     await ctx.db.patch(id, { ...validated(fields), updatedAt: Date.now() });
@@ -113,6 +115,7 @@ export const stillLooking = mutation({
   args: { id: v.id("wantedRequests") },
   handler: async (ctx, { id }) => {
     const row = await owned(ctx, id);
+    await requireMarketplaceConsent(ctx);
     if (row.status === "removed") throw new Error("This request was removed by the safety team.");
     // The old reminder cannot suppress the next cycle; dedupe includes expiry.
     const now = Date.now();

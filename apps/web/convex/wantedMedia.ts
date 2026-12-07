@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireCurrentUser } from "./lib/authorization";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 import { assertCanContact } from "./lib/trustGuards";
 import { wantedIsPublic } from "./lib/wantedPolicy";
 
@@ -34,7 +35,7 @@ export const deleteUpload = mutation({ args: { photoId: v.id("wantedReplyPhotos"
 export const createLease = internalMutation({
   args: { requestId: v.id("wantedRequests"), conversationId: v.optional(v.id("wantedConversations")), token: v.string() },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     const request = await ctx.db.get(args.requestId);
     if (!request) throw new Error("Wanted request unavailable");
     if (args.conversationId) {

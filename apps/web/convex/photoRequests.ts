@@ -9,6 +9,7 @@ import { assertBuyerEmailVerified, assertCanContact, assertNoRecentDuplicateMess
 import { isPublicVehicleFromActiveSeller } from "./lib/vehicleVisibility";
 import { enqueueNotification } from "./notifications";
 import { attachPhotos } from "./photoRequestMedia";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 type Context = QueryCtx | MutationCtx;
 type Vehicle = Doc<"vehicles">;
@@ -55,7 +56,7 @@ async function notice(ctx: MutationCtx, userId: Id<"users">, senderId: Id<"users
 export const open = mutation({
   args: { vehicleId: v.id("vehicles"), views: v.array(v.string()), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const buyer = await requireCurrentUser(ctx);
+    const buyer = await requireMarketplaceConsent(ctx);
     assertBuyerEmailVerified(buyer);
     const vehicle = await ctx.db.get(args.vehicleId);
     if (!vehicle || vehicle.userId === buyer._id || !await buyerCanRequest(ctx, vehicle, buyer._id)) throw unavailable();
@@ -93,7 +94,7 @@ export const open = mutation({
 });
 
 export const reply = mutation({ args: { requestId: v.id("photoRequests"), content: v.string(), photoIds: v.optional(v.array(v.id("photoRequestPhotos"))) }, handler: async (ctx, args) => {
-  const seller = await requireCurrentUser(ctx);
+  const seller = await requireMarketplaceConsent(ctx);
   const row = await requestFor(ctx, args.requestId, seller._id);
   if (row.sellerId !== seller._id || !["requested", "followup"].includes(row.status)) throw unavailable();
   await assertCanContact(ctx, seller._id, row.buyerId);
@@ -110,7 +111,7 @@ export const reply = mutation({ args: { requestId: v.id("photoRequests"), conten
 } });
 
 export const followUp = mutation({ args: { requestId: v.id("photoRequests"), content: v.string() }, handler: async (ctx, args) => {
-  const buyer = await requireCurrentUser(ctx);
+  const buyer = await requireMarketplaceConsent(ctx);
   assertBuyerEmailVerified(buyer);
   const row = await requestFor(ctx, args.requestId, buyer._id);
   if (row.buyerId !== buyer._id || row.status !== "replied") throw unavailable();

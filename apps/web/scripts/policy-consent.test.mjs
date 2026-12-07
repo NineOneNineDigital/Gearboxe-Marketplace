@@ -14,7 +14,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const users = await import("../convex/users.ts");
-const { recordPolicyAcceptance, currentPolicyStatus, PUBLISHED_POLICY_PAIR } = await import("../convex/lib/policyConsent.ts");
+const { recordPolicyAcceptance, currentPolicyStatus, requireMarketplaceConsent, PUBLISHED_POLICY_PAIR } = await import("../convex/lib/policyConsent.ts");
 // Synthetic release fixtures are never a published registry or policy approval.
 const first = { termsVersion: "test-terms-1", privacyVersion: "test-privacy-1", termsEffectiveAt: 1, privacyEffectiveAt: 1,
   termsUrl: "/terms/test-terms-1", privacyUrl: "/privacy/test-privacy-1" };
@@ -39,6 +39,7 @@ function fixture(t) {
     };
     const q = {
       withIndex(_, fn) { fn(builder); return q; }, order(value) { direction = value; return q; },
+      async first() { return matches()[0] ?? null; },
       async unique() { const found = matches(); assert.ok(found.length < 2); return found[0] ?? null; },
       async paginate({ cursor, numItems }) {
         assert.ok(numItems <= 50);
@@ -165,6 +166,34 @@ test("invalid Clerk creation time remains unknown until a valid signed callback"
   await f.call(users.upsertFromClerk, { data: { ...data, created_at: 1_700_000_000_000 } });
   assert.equal(row.clerkCreatedAt, 1_700_000_000_000);
   assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
+test("signup action gate exempts only known legacy accounts and accepted new accounts", async t => {
+  const f = fixture(t);
+  const cutoff = 100;
+  const legacy = f.rows("users").find(row => row._id === "owner");
+  legacy.clerkCreatedAt = 99;
+  assert.equal((await requireMarketplaceConsent(f.ctx, first, cutoff))._id, "owner");
+  legacy.clerkCreatedAt = 100;
+  await assert.rejects(requireMarketplaceConsent(f.ctx, first, cutoff), /Accept the marketplace/);
+  await f.record();
+  assert.equal((await requireMarketplaceConsent(f.ctx, first, cutoff))._id, "owner");
+  const second = { ...first, privacyVersion: "test-privacy-2", privacyUrl: "/privacy/test-privacy-2" };
+  assert.equal((await requireMarketplaceConsent(f.ctx, second, cutoff))._id, "owner");
+  legacy.clerkCreatedAt = undefined;
+  assert.equal((await requireMarketplaceConsent(f.ctx, second, cutoff))._id, "owner");
+  f.as("other");
+  await assert.rejects(requireMarketplaceConsent(f.ctx, second, cutoff), /Accept the marketplace/);
+});
+
+test("incomplete signup policy configuration fails closed without changing disabled development behavior", async t => {
+  const f = fixture(t);
+  assert.equal((await requireMarketplaceConsent(f.ctx))._id, "owner");
+  await assert.rejects(requireMarketplaceConsent(f.ctx, first, null), /not configured/);
+  await assert.rejects(requireMarketplaceConsent(f.ctx, null, 100), /not configured/);
+  await assert.rejects(requireMarketplaceConsent(f.ctx, first, NaN), /not configured/);
+  f.as(null);
+  await assert.rejects(requireMarketplaceConsent(f.ctx), /Authentication/);
 });
 
 test("owner-only history and public users reveal no other account consent metadata", async t => {

@@ -6,6 +6,7 @@ import { requireAdmin, requireCurrentUser } from "./lib/authorization";
 import { isPublicVehicle } from "./lib/vehicleVisibility";
 import { listingRevision, nextRevision } from "./lib/listingLifecycle";
 import { MAX_PHOTOS } from "./lib/mediaPolicy";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 function captionText(value: string) {
   const text = value.trim();
@@ -15,7 +16,7 @@ function captionText(value: string) {
 }
 
 export const select = mutation({ args: { photoId: v.id("photoRequestPhotos"), caption: v.string() }, handler: async (ctx, { photoId, caption }) => {
-  const seller = await requireCurrentUser(ctx);
+  const seller = await requireMarketplaceConsent(ctx);
   const photo = await ctx.db.get(photoId);
   if (!photo || photo.userId !== seller._id || !photo.entryId || !photo.detailId || photo.status !== "ready") throw new Error("Photo unavailable");
   const request = await ctx.db.get(photo.requestId);

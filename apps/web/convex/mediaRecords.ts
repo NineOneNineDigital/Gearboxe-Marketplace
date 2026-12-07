@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { requireCurrentUser } from "./lib/authorization";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 import { internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
@@ -15,7 +16,7 @@ export async function removeMedia(ctx: MutationCtx, media: Doc<"vehicleMedia">) 
 export const createLease = internalMutation({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     const pending = await ctx.db.query("vehicleMedia").withIndex("by_user", q => q.eq("userId", user._id)).collect();
     if (pending.filter(m => !m.vehicleId && m.expiresAt > Date.now()).length >= 30) throw new Error("Remove unused uploads before adding more photos");
     return ctx.db.insert("vehicleMedia", { userId: user._id, token, status: "awaiting", createdAt: Date.now(), expiresAt: Date.now() + 24 * 60 * 60 * 1000 });

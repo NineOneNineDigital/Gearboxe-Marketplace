@@ -16,11 +16,38 @@ export type PublishedPolicyPair = Readonly<{
 // founder approval, signup integration and marketplace enforcement together.
 export const PUBLISHED_POLICY_PAIR: PublishedPolicyPair | null = null;
 
+// Set with the first approved policy release, after legacy Clerk creation
+// times are backfilled. This is the signup enforcement date, not a policy
+// text's effective date. Both null values keep the unreleased gate disabled.
+export const SIGNUP_CONSENT_CUTOVER_AT: number | null = null;
+
 export type PolicyAcceptance = {
   accepted: boolean;
   termsVersion: string;
   privacyVersion: string;
 };
+
+// Gate only new marketplace creation and engagement mutations. Existing
+// accounts created before the explicit cutover remain exempt; publication of
+// later policy versions does not silently impose a re-consent rule. Safety,
+// cancellation, deletion, and existing-obligation actions use the ordinary
+// identity guard instead.
+export async function requireMarketplaceConsent(
+  ctx: MutationCtx,
+  published: PublishedPolicyPair | null = PUBLISHED_POLICY_PAIR,
+  cutoverAt: number | null = SIGNUP_CONSENT_CUTOVER_AT,
+) {
+  const user = await requireCurrentUser(ctx);
+  if (published === null && cutoverAt === null) return user;
+  if (published === null || cutoverAt === null || !Number.isSafeInteger(cutoverAt) || cutoverAt <= 0) {
+    throw new ConvexError("Marketplace policy consent is not configured");
+  }
+  if (user.clerkCreatedAt !== undefined && user.clerkCreatedAt < cutoverAt) return user;
+  const accepted = await ctx.db.query("policyAcceptances")
+    .withIndex("by_user", q => q.eq("userId", user._id)).first();
+  if (!accepted) throw new ConvexError("Accept the marketplace Terms and Privacy Policy to continue");
+  return user;
+}
 
 // Signup can complete before Clerk's webhook provisions the Convex user. This
 // read exposes only the caller's acceptance state and never infers consent from

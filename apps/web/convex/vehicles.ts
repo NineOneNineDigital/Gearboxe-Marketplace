@@ -21,6 +21,7 @@ import { removeMedia } from "./mediaRecords";
 import { enqueueNotification, notifySeller, notifyListingFollowers } from "./notifications";
 import { assertRevision, assertSubmitReady, availabilityClock, AVAILABILITY_REMINDER_MS, duplicateVin, listingRevision, nextRevision, recordListingStatusHistory } from "./lib/listingLifecycle";
 import { consumeRateLimit } from "./lib/trustGuards";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 import { syncDiscovery } from "./lib/discoveryIndex";
 
 const listingFields = {
@@ -71,7 +72,7 @@ export const createVehicle = mutation({
     status: v.optional(v.union(v.literal("draft"), v.literal("pending"))),
   },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     const status = args.status ?? "pending";
     await consumeRateLimit(ctx, user._id, "listing");
     const values = { ...args, vin: args.vin?.trim().toUpperCase(), location: approximateLocation(args.location) };
@@ -99,7 +100,7 @@ export const createVehicle = mutation({
 export const saveDraft = mutation({
   args: { ...listingFields, numberOfOwners: v.optional(v.union(v.number(), v.null())), id: v.optional(v.id("vehicles")), expectedUpdatedAt: v.optional(v.number()), clientRequestId: v.optional(v.string()) },
   handler: async (ctx, { id, expectedUpdatedAt, clientRequestId, numberOfOwners, ...fields }) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     if (clientRequestId && !/^[a-zA-Z0-9-]{1,100}$/.test(clientRequestId)) throw new Error("Invalid draft request");
     if (!id && clientRequestId) {
       const previous = await ctx.db.query("vehicles").withIndex("by_user_draft_request", q => q.eq("userId", user._id).eq("draftRequestId", clientRequestId)).unique();
@@ -132,7 +133,7 @@ export const saveDraft = mutation({
 export const submitVehicle = mutation({
   args: { id: v.id("vehicles"), expectedUpdatedAt: v.optional(v.number()) },
   handler: async (ctx, { id, expectedUpdatedAt }) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     const vehicle = await ctx.db.get(id);
     if (!vehicle || vehicle.userId !== user._id) throw new Error("Listing not found");
     assertRevision(vehicle, expectedUpdatedAt);
@@ -292,6 +293,7 @@ export const updateVehicle = mutation({
     if (vehicle.userId !== user._id && !isAdmin(user)) {
       throw new Error("You do not have permission to edit this vehicle");
     }
+    if (vehicle.userId === user._id) await requireMarketplaceConsent(ctx);
     assertRevision(vehicle, expectedUpdatedAt);
     if (["sold", "withdrawn", "archived"].includes(vehicle.status)) throw new Error("This listing cannot be edited in its current status");
     if (["active", "approved"].includes(vehicle.status) && vehicle.availabilityDueAt !== undefined && Date.now() >= vehicle.availabilityDueAt) throw new Error("This listing has expired. Reopen it as a draft for review.");
@@ -351,6 +353,11 @@ export const changeVehicleStatus = mutation({
     const vehicle = await ctx.db.get(args.id);
     if (!vehicle) throw new Error("Vehicle not found");
     if (vehicle.userId !== user._id && !isAdmin(user)) throw new Error("You cannot manage this listing");
+    const releasesReservation = vehicle.status === "reserved" && args.status === "active";
+    if (vehicle.userId === user._id && !releasesReservation &&
+        ["draft", "pending", "active", "reserved"].includes(args.status)) {
+      await requireMarketplaceConsent(ctx);
+    }
     if (vehicle.moderationRemovedAt !== undefined) throw new Error("This listing was removed by moderation. Contact support to appeal.");
     if (["active", "approved"].includes(vehicle.status) && vehicle.availabilityDueAt !== undefined && Date.now() >= vehicle.availabilityDueAt) throw new Error("This listing has expired. Reopen it as a draft for review.");
     assertStatusTransition(vehicle.status, args.status, isAdmin(user), args.reason);

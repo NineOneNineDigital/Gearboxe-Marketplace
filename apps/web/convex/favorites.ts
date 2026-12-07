@@ -5,13 +5,14 @@ import { requireCurrentUser } from "./lib/authorization";
 import { enqueueNotification } from "./notifications";
 import { assertBuyerEmailVerified, assertCanContact, consumeRateLimit } from "./lib/trustGuards";
 import { resolveVehicleMedia } from "./lib/vehicleMedia";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 export const addFavorite = mutation({
   args: {
     vehicleId: v.id("vehicles"),
   },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     assertBuyerEmailVerified(user);
     const vehicle = await ctx.db.get(args.vehicleId);
     if (!vehicle || !await isPublicVehicleFromActiveSeller(ctx, vehicle)) {

@@ -7,6 +7,7 @@ import {
   isConversationParticipant,
   requireCurrentUser,
 } from "./lib/authorization";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 export const getOrCreateConversation = mutation({
   args: {
@@ -52,6 +53,7 @@ export const getOrCreateConversation = mutation({
     if (!isPublicVehicle(vehicle)) throw new Error("This listing no longer accepts new conversations");
     if (vehicle.userId !== currentUser._id) assertBuyerEmailVerified(currentUser);
 
+    await requireMarketplaceConsent(ctx);
     await consumeRateLimit(ctx, currentUser._id, "conversation");
     // Create new conversation
     return await ctx.db.insert("conversations", {
