@@ -47,6 +47,21 @@ error summary. Never upload the raw artifact or the credential file.
 These two checks do not publish test inventory or replace the full moderated
 seller-to-buyer journey and protected CI gate below.
 
+The offer browser slice is available as `test:e2e:offers` for an explicitly
+prepared development fixture. Use the same guarded local target and private
+credential file as above. The manifest must add `offerVehicleId`,
+`offerVehicleTitle`, and `offerVehicleState: "active"` for a **separate**, tagged
+approved listing; it must include verified-email `buyer-a` and `buyer-b`, the
+seller, and an unrelated account. Enable the offer switch in both the local
+frontend and its matching development backend before running. This test changes
+that listing to Reserved, so do not reuse a listing needed by the Active or
+Sold browser phases. It checks the browser's offer → counter → accept path,
+competing-offer display, new-offer controls, and unrelated-thread view. It does
+not prove concurrent acceptance, server-side stale-version denial, notification
+delivery, nationwide/ZIP visibility, isolated staging, or CI readiness. Do not
+run it against production or the shared-development Preview as a substitute
+for the isolated launch gate.
+
 On December 1, a tagged synthetic development run completed the local
 rejection/correction/resubmission/approval and enhanced title/lien review
 sequence through authorized Convex mutations. A separate guarded Chrome suite

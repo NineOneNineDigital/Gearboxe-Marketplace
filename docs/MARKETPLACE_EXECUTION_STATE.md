@@ -1,0 +1,31 @@
+# Marketplace MVP execution state
+
+**Updated:** December 7, 2026. **Release assessment:** no go. This is an execution snapshot, not the founder's release decision. See [MVP operating model](MVP_OPERATING_MODEL.md), [launch readiness](LAUNCH_READINESS.md), and [GBXMRKT-19](https://linear.app/mxndev/issue/GBXMRKT-19) for product and release criteria.
+
+## Scope and progress
+
+- Linear project **Gearboxe Marketplace MVP Launch** has 46 issues: 7 Done, 17 In Review, 18 In Progress, 3 Backlog, and 1 Canceled. Issue status is not proof of integrated readiness.
+- The founder's November 18 decision places daily inventory digest delivery after launch. GBXMRKT-31, GBXMRKT-39, and GBXMRKT-40 remain Backlog; saved search filters remain in launch scope. The Linear project summary was corrected on December 7 to match that decision.
+- The live Gearboxe vehicle app and popup event launch are separate from this marketplace MVP. No marketplace vehicle purchase funds are processed by Gearboxe.
+
+## Critical path and blockers
+
+1. **GBXMRKT-1:** establish and verify an isolated, protected staging frontend, Convex deployment, Clerk app, and test email audience. The existing protected `dev` Preview shares development providers and does not meet the isolated acceptance gate. Production recovery is a separate step and requires founder go/no-go authorization.
+2. **GBXMRKT-3:** run the seller → moderator → buyer browser path against the isolated candidate, including offer/counteroffer, reservation, privacy denials, notifications, and safe fixture cleanup. Existing local and shared-development checks are partial evidence.
+3. **GBXMRKT-2/26:** obtain founder-approved final Terms/Privacy text and effective versions, resolve the public mailing address and provider claims, then verify server-side signup consent. Draft pages cannot be treated as effective policy.
+4. **GBXMRKT-13:** name and train a backup moderator and rehearse coverage. This requires a human owner.
+5. **GBXMRKT-19:** assemble candidate SHA, green CI/builds, hosted evidence, rollback and support coverage; obtain the founder's dated go/no-go. No revised launch date has been approved.
+
+## Active assignments and integration state
+
+- `origin/dev` at `8ece3170` includes merged [PR #15](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/15). GitHub showed no open pull requests in a December 7 query.
+- The local `/Users/malcolmnunley/NineOneNine/car-market` checkout is on `codex/staging-signoff-2026-12-02` at `15c3a6ba` with uncommitted policy, retention, account deletion, and sharing work. Do not reset or overwrite it.
+- This isolated checkout at `/private/tmp/gearboxe-marketplace-execution` is on `codex/marketplace-offer-e2e` and starts from the same tree as merged `origin/dev`. The GBXMRKT-3 offer browser path is implemented in `apps/web/e2e/authenticated/offers.spec.mjs`; provider-backed verification remains pending.
+- No production deployment, live payment, DNS change, or destructive data operation is authorized by this execution snapshot.
+
+## Verification and immediate next actions
+
+- On this December 7 candidate, repository lint and typecheck passed; 355 web tests and six token tests passed. The new offer test passed syntax and Playwright discovery checks. No browser test or build was run on this candidate; this evidence does not verify the offer journey or hosted behavior.
+- Execute the offer browser path only with a separate tagged active listing, synthetic seller and two verified test buyers, matched offer switches, and a verified isolated target. Add concurrency, stale-version, notification, and public Reserved-discovery coverage before closing GBXMRKT-3.
+- Record the staging target identities and protection under GBXMRKT-1 without secrets. If provider access or an isolated target is missing, document that blocker and continue independent code review and implementation.
+- Reconcile each In Review issue against its full acceptance criteria. Do not mark offer, reserved-listing, or new marketplace flow issues Done solely from unit tests or the shared-development Preview.
