@@ -113,6 +113,70 @@ test("upload lease cannot be reused, forged, or processed by another user", asyn
   await assert.rejects(records.claimProcessing._handler(ctx, { mediaId, storageId: "source" }), /unavailable/);
 });
 
+test("deleting a seller stops every in-flight vehicle-photo stage and discards stored variants", async () => {
+  {
+    const { ctx, user, tables } = fixture();
+    const mediaId = await records.createLease._handler(ctx, { token: "leased" });
+    user.deletedAt = Date.now();
+    await assert.rejects(records.claimUpload._handler(ctx, { token: "leased" }), /cancelled/);
+    await records.discard._handler(ctx, { mediaId });
+    assert.equal(tables.vehicleMedia.length, 0);
+  }
+  {
+    const { ctx, user, tables } = fixture();
+    const mediaId = await records.createLease._handler(ctx, { token: "uploading" });
+    await records.claimUpload._handler(ctx, { token: "uploading" });
+    const sourceId = await ctx.storage.store(new Blob(["source"], { type: "image/jpeg; gearboxe=vehicle-media" }));
+    user.deletedAt = Date.now();
+    await assert.rejects(records.recordSource._handler(ctx, { mediaId, storageId: sourceId }), /cancelled/);
+    // The HTTP upload's catch path deletes an unrecorded source before discard.
+    await ctx.storage.delete(sourceId);
+    await records.discard._handler(ctx, { mediaId });
+    assert.equal(tables.vehicleMedia.length, 0);
+  }
+  {
+    const { ctx, user, tables, blobs } = fixture();
+    const mediaId = await records.createLease._handler(ctx, { token: "processing" });
+    await records.claimUpload._handler(ctx, { token: "processing" });
+    const sourceId = await ctx.storage.store(new Blob(["source"], { type: "image/jpeg; gearboxe=vehicle-media" }));
+    await records.recordSource._handler(ctx, { mediaId, storageId: sourceId });
+    await records.claimProcessing._handler(ctx, { mediaId, storageId: sourceId });
+    const thumbnailId = await ctx.storage.store(new Blob(["thumbnail"], { type: "image/webp; gearboxe=vehicle-media" }));
+    await records.recordVariant._handler(ctx, { mediaId, storageId: thumbnailId, kind: "thumbnail" });
+    const detailId = await ctx.storage.store(new Blob(["detail"], { type: "image/webp; gearboxe=vehicle-media" }));
+    await records.recordVariant._handler(ctx, { mediaId, storageId: detailId, kind: "detail" });
+    user.deletedAt = Date.now();
+    await assert.rejects(records.recordVariant._handler(ctx, { mediaId, storageId: detailId, kind: "detail" }), /cancelled/);
+    await assert.rejects(records.complete._handler(ctx, { mediaId }), /cancelled/);
+    await records.discard._handler(ctx, { mediaId });
+    assert.equal(tables.vehicleMedia.length, 0);
+    assert.equal(blobs.size, 0);
+  }
+});
+
+test("deletion during image processing removes recorded and unrecorded variants once", async () => {
+  const { ctx, user, tables, blobs } = fixture();
+  const mediaId = await records.createLease._handler(ctx, { token: "racing" });
+  await records.claimUpload._handler(ctx, { token: "racing" });
+  const image = await sharp({ create: { width: 900, height: 600, channels: 3, background: "blue" } }).jpeg().toBuffer();
+  const sourceId = await ctx.storage.store(new Blob([image], { type: "image/jpeg; gearboxe=vehicle-media" }));
+  await records.recordSource._handler(ctx, { mediaId, storageId: sourceId });
+  const remove = ctx.storage.delete;
+  ctx.storage.delete = async id => {
+    assert.ok(blobs.has(id), `storage ${id} was deleted twice`);
+    await remove(id);
+  };
+  const mutate = ctx.runMutation;
+  ctx.runMutation = async (ref, args) => {
+    const result = await mutate(ref, args);
+    if (getFunctionName(ref) === "mediaRecords:recordVariant" && args.kind === "thumbnail") user.deletedAt = Date.now();
+    return result;
+  };
+  await assert.rejects(media.finalizeUpload._handler(ctx, { mediaId, storageId: sourceId }), /could not be processed/);
+  assert.equal(tables.vehicleMedia.length, 0);
+  assert.equal(blobs.size, 0);
+});
+
 test("authenticated direct upload produces permanent variants and removes original", async () => {
   const { ctx, tables, deleted, blobs } = fixture();
   const previousOrigin = process.env.APP_URL;

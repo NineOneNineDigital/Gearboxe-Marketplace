@@ -6,6 +6,11 @@ Public listing, wanted-request, and comparison-link reads check the owner's tomb
 
 Email delivery checks the user's tombstone once when claiming an outbox row and again immediately before calling the provider. A deletion committed after that final check may still race with an in-flight provider call; provider cancellation cannot be guaranteed after submission.
 
+Vehicle-photo upload and processing recheck the seller's tombstone before each
+write stage. If deletion occurs after a lease or during variant generation, the
+unattached upload is cancelled and its stored files are discarded. Local
+stage and action-level race tests pass; a hosted concurrency check remains.
+
 The founder directed us to preserve consent records, payment records, safety reports, and administrator audit logs pending Privacy Policy review. The approved six-month closed-offer action purge remains independent of account deletion. No final retention period is asserted for the preserved records here.
 
 ## Account-linked record inventory
