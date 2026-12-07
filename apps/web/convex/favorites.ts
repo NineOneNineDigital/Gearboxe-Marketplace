@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireCurrentUser } from "./lib/authorization";
 import { enqueueNotification } from "./notifications";
-import { assertBuyerEmailVerified, consumeRateLimit } from "./lib/trustGuards";
+import { assertBuyerEmailVerified, assertCanContact, consumeRateLimit } from "./lib/trustGuards";
 import { resolveVehicleMedia } from "./lib/vehicleMedia";
 
 export const addFavorite = mutation({
@@ -17,6 +17,7 @@ export const addFavorite = mutation({
     if (!vehicle || !await isPublicVehicleFromActiveSeller(ctx, vehicle)) {
       throw new Error("Vehicle is not available");
     }
+    if (vehicle.userId !== user._id) await assertCanContact(ctx, user._id, vehicle.userId);
     // Check if already favorited
     const existing = await ctx.db
       .query("favorites")
