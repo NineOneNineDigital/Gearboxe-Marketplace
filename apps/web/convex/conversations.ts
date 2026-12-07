@@ -154,7 +154,7 @@ export const getConversationById = query({
 export const updateLastMessageTime = mutation({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    const currentUser = await requireCurrentUser(ctx);
+    const currentUser = await requireMarketplaceConsent(ctx);
     const conversation = await ctx.db.get(args.conversationId);
     if (
       !conversation ||
