@@ -15,6 +15,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 
 const users = await import("../convex/users.ts");
+const visibility = await import("../convex/lib/vehicleVisibility.ts");
 const instance = "ins_Test123";
 const rows = [
   { _id: "one", externalId: "user_one" },
@@ -86,4 +87,38 @@ test("restore audit fails closed on wrong instance, ambiguous 404, rate limit, a
         paginationOpts: { cursor: null, numItems: 10 } }), error);
     }));
   }
+});
+
+test("replaying a confirmed post-snapshot deletion hides restored public inventory immediately", async t => {
+  const restored = { _id: "seller", externalId: "user_deleted_after_snapshot", name: "Seller",
+    email: "seller@example.test", emailVerified: true, phoneVerified: true, role: "user", createdAt: 1 };
+  const vehicle = { _id: "vehicle", userId: restored._id, status: "active" };
+  const scheduled = [];
+  const ctx = {
+    db: {
+      get: async id => id === restored._id ? restored : null,
+      patch: async (_id, fields) => Object.assign(restored, fields),
+      query: () => ({
+        paginate: async () => ({ page: [restored], isDone: true, continueCursor: "end" }),
+        withIndex: () => ({ unique: async () => restored }),
+      }),
+    },
+    scheduler: { runAfter: async (...args) => scheduled.push(args) },
+  };
+  ctx.runQuery = async (_reference, args) => users.restoredAccountAuditPage._handler(ctx, args);
+  assert.equal(await visibility.isPublicVehicleFromActiveSeller(ctx, vehicle), true);
+  await withClerk(t, async url => url.endsWith("/instance")
+    ? Response.json({ id: instance })
+    : Response.json({ errors: [{ code: "resource_not_found" }] }, { status: 404 }), async () => {
+    const report = await users.auditRestoredAccounts._handler(ctx, { expectedClerkInstanceId: instance,
+      paginationOpts: { cursor: null, numItems: 10 } });
+    assert.deepEqual(report.missing, [{ userId: restored._id, clerkUserId: restored.externalId }]);
+  });
+  await users.deleteFromClerk._handler(ctx, { clerkUserId: restored.externalId });
+  const firstDeletedAt = restored.deletedAt;
+  assert.ok(firstDeletedAt);
+  assert.equal(await visibility.isPublicVehicleFromActiveSeller(ctx, vehicle), false);
+  await users.deleteFromClerk._handler(ctx, { clerkUserId: restored.externalId });
+  assert.equal(restored.deletedAt, firstDeletedAt);
+  assert.equal(scheduled.length, 2);
 });
