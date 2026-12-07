@@ -5,7 +5,9 @@ import { internal } from "./_generated/api";
 import { provisionFirstSuperAdmin } from "./lib/provisioning";
 import { PUBLISHED_POLICY_PAIR, currentPolicyStatus as readCurrentPolicyStatus, recordPolicyAcceptance } from "./lib/policyConsent";
 import {
+  internalAction,
   internalMutation,
+  internalQuery,
   mutation,
   query,
   type QueryCtx,
@@ -17,6 +19,11 @@ import {
   requireAdmin,
   requireSuperAdmin,
 } from "./lib/authorization";
+
+function validClerkCreatedAt(value: unknown, now = Date.now()): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 946684800000 &&
+    (value as number) <= now + 86400000;
+}
 
 export const current = query({
   args: {},
@@ -84,8 +91,7 @@ export const upsertFromClerk = internalMutation({
     // This is Clerk's signed account-creation time, not webhook delivery time.
     // A missing or malformed value must remain unknown for the future signup
     // consent cohort rather than silently treating a legacy account as new.
-    const clerkCreatedAt = Number.isSafeInteger(data.created_at) &&
-      data.created_at >= 946684800000 && data.created_at <= now + 86400000
+    const clerkCreatedAt = validClerkCreatedAt(data.created_at, now)
       ? data.created_at : undefined;
     const userAttributes = {
       name: `${data.first_name || ""} ${data.last_name || ""}`.trim() || "User",
@@ -120,6 +126,74 @@ export const upsertFromClerk = internalMutation({
           ? { clerkCreatedAt } : {}),
       });
     }
+  },
+});
+
+// Deployment operators use this paginated audit before setting the signup
+// consent cutover. Only account references leave the query; profile data does
+// not. A missing Clerk timestamp is never treated as a legacy exemption.
+export const consentBackfillAudit = internalQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    if (!Number.isInteger(paginationOpts.numItems) || paginationOpts.numItems < 1) throw new Error("Invalid page size");
+    const page = await ctx.db.query("users").paginate({ ...paginationOpts, numItems: Math.min(50, paginationOpts.numItems) });
+    return { ...page, page: page.page.filter(user => user.deletedAt === undefined && user.clerkCreatedAt === undefined)
+      .map(user => ({ userId: user._id, clerkUserId: user.externalId })) };
+  },
+});
+
+export const consentBackfillCandidates = internalQuery({
+  args: { userIds: v.array(v.id("users")) },
+  handler: async (ctx, { userIds }) => {
+    if (userIds.length < 1 || userIds.length > 10 || new Set(userIds).size !== userIds.length) throw new Error("Choose 1–10 distinct users");
+    const rows = await Promise.all(userIds.map(id => ctx.db.get(id)));
+    return rows.map(row => row && row.deletedAt === undefined && row.clerkCreatedAt === undefined
+      ? { userId: row._id, clerkUserId: row.externalId } : null);
+  },
+});
+
+export const applyClerkCreationBackfill = internalMutation({
+  args: { userId: v.id("users"), clerkUserId: v.string(), clerkCreatedAt: v.number() },
+  handler: async (ctx, { userId, clerkUserId, clerkCreatedAt }) => {
+    if (!validClerkCreatedAt(clerkCreatedAt)) throw new Error("Invalid Clerk creation time");
+    const row = await ctx.db.get(userId);
+    if (!row || row.deletedAt !== undefined || row.externalId !== clerkUserId) return "skipped" as const;
+    if (row.clerkCreatedAt !== undefined) return "already_recorded" as const;
+    await ctx.db.patch(userId, { clerkCreatedAt });
+    return "recorded" as const;
+  },
+});
+
+// Manual, bounded operation only. Never calls upsertFromClerk, which would
+// overwrite profile or verification fields while repairing a timestamp.
+export const backfillClerkCreationTimes = internalAction({
+  args: { userIds: v.array(v.id("users")) },
+  handler: async (ctx, { userIds }): Promise<{ recorded: number; skipped: number; unresolved: string[] }> => {
+    if (userIds.length < 1 || userIds.length > 10 || new Set(userIds).size !== userIds.length) throw new Error("Choose 1–10 distinct users");
+    const secret = process.env.CLERK_SECRET_KEY;
+    if (!secret) throw new Error("CLERK_SECRET_KEY is required for consent backfill");
+    const candidates = await ctx.runQuery(internal.users.consentBackfillCandidates, { userIds });
+    let recorded = 0, skipped = 0;
+    const unresolved: string[] = [];
+    for (const candidate of candidates) {
+      if (!candidate) { skipped++; continue; }
+      const response = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(candidate.clerkUserId)}`, {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      if (response.status === 404) { unresolved.push(candidate.userId); continue; }
+      if (!response.ok) throw new Error(`Clerk consent backfill lookup failed (${response.status})`);
+      const clerkUser = await response.json() as { id?: unknown; created_at?: unknown };
+      if (clerkUser.id !== candidate.clerkUserId || !validClerkCreatedAt(clerkUser.created_at)) {
+        unresolved.push(candidate.userId);
+        continue;
+      }
+      const result = await ctx.runMutation(internal.users.applyClerkCreationBackfill, {
+        userId: candidate.userId, clerkUserId: candidate.clerkUserId, clerkCreatedAt: clerkUser.created_at,
+      });
+      if (result === "recorded") recorded++;
+      else skipped++;
+    }
+    return { recorded, skipped, unresolved };
   },
 });
 

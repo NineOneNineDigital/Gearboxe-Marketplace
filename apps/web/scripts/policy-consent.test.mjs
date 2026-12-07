@@ -168,6 +168,76 @@ test("invalid Clerk creation time remains unknown until a valid signed callback"
   assert.equal(f.rows("policyAcceptances").length, 0);
 });
 
+test("manual Clerk backfill audits missing times and updates only matching active accounts", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  const owner = f.rows("users").find(row => row._id === "owner");
+  owner.email = "keep@example.com";
+  f.rows("users").find(row => row._id === "admin").clerkCreatedAt = 1_700_000_000_000;
+  f.rows("users").find(row => row._id === "superAdmin").deletedAt = 1;
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  const audit = await f.call(users.consentBackfillAudit, { paginationOpts: { cursor: null, numItems: 10 } });
+  assert.deepEqual(audit.page.map(row => row.userId), ["owner", "other"]);
+  assert.equal("email" in audit.page[0], false);
+  const classifiedPage = await f.call(users.consentBackfillAudit, { paginationOpts: { cursor: "2", numItems: 1 } });
+  assert.deepEqual(classifiedPage.page, []);
+  assert.equal(classifiedPage.isDone, false);
+  assert.equal(classifiedPage.continueCursor, "3");
+  await assert.rejects(f.call(users.consentBackfillCandidates, { userIds: ["owner", "owner"] }), /distinct/);
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "owner", clerkUserId: "wrong", clerkCreatedAt: 1_700_000_000_000 }), "skipped");
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "owner", clerkUserId: "owner", clerkCreatedAt: 1_700_000_000_000 }), "recorded");
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "owner", clerkUserId: "owner", clerkCreatedAt: 1_700_000_000_001 }), "already_recorded");
+  assert.equal(owner.email, "keep@example.com");
+  assert.equal(owner.clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "superAdmin", clerkUserId: "superAdmin", clerkCreatedAt: 1_700_000_000_000 }), "skipped");
+  await assert.rejects(f.call(users.applyClerkCreationBackfill, { userId: "other", clerkUserId: "other", clerkCreatedAt: Number.MAX_SAFE_INTEGER }), /Invalid Clerk/);
+});
+
+test("manual Clerk lookup leaves missing accounts unresolved without rewriting profile fields", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  f.ctx.runQuery = async (_reference, args) => f.call(users.consentBackfillCandidates, args);
+  f.ctx.runMutation = async (_reference, args) => f.call(users.applyClerkCreationBackfill, args);
+  const oldKey = process.env.CLERK_SECRET_KEY;
+  process.env.CLERK_SECRET_KEY = "sk_test_fixture";
+  t.after(() => { if (oldKey === undefined) delete process.env.CLERK_SECRET_KEY; else process.env.CLERK_SECRET_KEY = oldKey; });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(url, /^https:\/\/api\.clerk\.com\/v1\/users\//);
+    assert.equal(options.headers.Authorization, "Bearer sk_test_fixture");
+    if (url.endsWith("/other")) return new Response(null, { status: 404 });
+    return Response.json({ id: "owner", created_at: 1_700_000_000_000 });
+  });
+  const result = await f.call(users.backfillClerkCreationTimes, { userIds: ["owner", "other"] });
+  assert.deepEqual(result, { recorded: 1, skipped: 0, unresolved: ["other"] });
+  assert.equal(f.rows("users").find(row => row._id === "owner").clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(f.rows("users").find(row => row._id === "other").clerkCreatedAt, undefined);
+  assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
+test("a failed Clerk batch can be retried without changing an earlier recorded time", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  f.ctx.runQuery = async (_reference, args) => f.call(users.consentBackfillCandidates, args);
+  f.ctx.runMutation = async (_reference, args) => f.call(users.applyClerkCreationBackfill, args);
+  const oldKey = process.env.CLERK_SECRET_KEY;
+  process.env.CLERK_SECRET_KEY = "sk_test_fixture";
+  t.after(() => { if (oldKey === undefined) delete process.env.CLERK_SECRET_KEY; else process.env.CLERK_SECRET_KEY = oldKey; });
+  let failSecond = true;
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("/other") && failSecond) return new Response(null, { status: 503 });
+    return Response.json({ id: url.endsWith("/other") ? "other" : "owner", created_at: 1_700_000_000_000 });
+  });
+  await assert.rejects(f.call(users.backfillClerkCreationTimes, { userIds: ["owner", "other"] }), /lookup failed \(503\)/);
+  assert.equal(f.rows("users").find(row => row._id === "owner").clerkCreatedAt, 1_700_000_000_000);
+  failSecond = false;
+  assert.deepEqual(await f.call(users.backfillClerkCreationTimes, { userIds: ["owner", "other"] }),
+    { recorded: 1, skipped: 1, unresolved: [] });
+  assert.equal(f.rows("users").find(row => row._id === "owner").clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(f.rows("users").find(row => row._id === "other").clerkCreatedAt, 1_700_000_000_000);
+});
+
 test("signup action gate exempts only known legacy accounts and accepted new accounts", async t => {
   const f = fixture(t);
   const cutoff = 100;
