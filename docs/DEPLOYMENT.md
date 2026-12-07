@@ -389,6 +389,35 @@ blocked until account tombstones/deletions and expired-record cleanup have been
 replayed from the post-snapshot evidence; verify before reopening traffic.
 These provider checks are outstanding and must not be described as passed.
 
+### Account deletion replay after a restore
+
+A snapshot may predate a Clerk account deletion and restore a live Convex user
+without its tombstone. That can expose old listings and wanted requests before
+cleanup runs. Keep the restored deployment private, block writes and outbound
+jobs, and do not route production traffic to it during reconciliation. Record
+the expected Clerk instance ID **outside the snapshot** in the incident/backup
+manifest; never infer it from the restored database or the API key being tested.
+
+On the isolated target, invoke internal `users:auditRestoredAccounts` with that
+`expectedClerkInstanceId` and `paginationOpts: { cursor: null, numItems: 10 }`.
+Repeat with each returned `continueCursor` until `isDone` is true, including
+pages with no missing accounts. The action verifies the Clerk instance before
+querying each page, returns only account references, and stops on ambiguous
+404s, rate limits, API errors, or mismatched identities. Preserve every page
+result in the incident record and account for every restored user. The
+`missing` list is **review evidence**, not authorization for automatic deletion.
+Compare it to signed webhook/Clerk evidence and the incident timeline. For
+confirmed deleted accounts, replay internal `users:deleteFromClerk` one account
+at a time under the approved restore plan. For already `tombstoned` accounts,
+run `accountDeletion:restart` with the incident reason to replace missing
+scheduled cleanup jobs. Then restart cleanup for newly replayed deletions if
+needed and verify their public listing, wanted, and comparison projections are
+hidden. Reconcile post-snapshot account creations, messages, offers, and any
+financial/provider state separately; Clerk presence alone cannot recover those
+writes. Run the due retention sweeps after account reconciliation, verify holds
+and due-date behavior, and only then consider reopening traffic. The isolated
+restore drill, full replay and provider backup checks remain outstanding.
+
 
 ### December 3 provider inspection
 

@@ -2,6 +2,7 @@ import type { UserJSON } from "@clerk/backend";
 import { v, type Validator } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { provisionFirstSuperAdmin } from "./lib/provisioning";
 import { PUBLISHED_POLICY_PAIR, currentPolicyStatus as readCurrentPolicyStatus, recordPolicyAcceptance } from "./lib/policyConsent";
 import {
@@ -194,6 +195,66 @@ export const backfillClerkCreationTimes = internalAction({
       else skipped++;
     }
     return { recorded, skipped, unresolved };
+  },
+});
+
+// Use only while a restored deployment is private. A snapshot can predate a
+// Clerk deletion and therefore lose the Convex tombstone that hides content.
+// This audit never changes account state; operators review confirmed absences
+// before replaying deletion and cleanup on the isolated restore target.
+export const restoredAccountAuditPage = internalQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    if (!Number.isInteger(paginationOpts.numItems) || paginationOpts.numItems < 1)
+      throw new Error("Invalid page size");
+    const page = await ctx.db.query("users").paginate({ ...paginationOpts, numItems: Math.min(10, paginationOpts.numItems) });
+    return { ...page, page: page.page.map(user => ({
+      userId: user._id, clerkUserId: user.externalId, tombstoned: user.deletedAt !== undefined,
+    })) };
+  },
+});
+
+export const auditRestoredAccounts = internalAction({
+  args: { expectedClerkInstanceId: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { expectedClerkInstanceId, paginationOpts }): Promise<{
+    present: number; missing: { userId: Id<"users">; clerkUserId: string }[];
+    tombstoned: { userId: Id<"users">; clerkUserId: string }[];
+    scanned: number; isDone: boolean; continueCursor: string;
+  }> => {
+    if (!/^ins_[A-Za-z0-9]+$/.test(expectedClerkInstanceId))
+      throw new Error("A pre-incident Clerk instance ID is required");
+    const secret = process.env.CLERK_SECRET_KEY;
+    if (!secret) throw new Error("CLERK_SECRET_KEY is required for restore audit");
+    const headers = { Authorization: `Bearer ${secret}` };
+    const instanceResponse = await fetch("https://api.clerk.com/v1/instance", { headers });
+    if (!instanceResponse.ok) throw new Error(`Clerk instance lookup failed (${instanceResponse.status})`);
+    const instance = await instanceResponse.json() as { id?: unknown };
+    if (instance.id !== expectedClerkInstanceId) throw new Error("Clerk instance does not match the pre-incident record");
+
+    const page = await ctx.runQuery(internal.users.restoredAccountAuditPage, { paginationOpts });
+    const missing: { userId: Id<"users">; clerkUserId: string }[] = [];
+    const tombstoned: { userId: Id<"users">; clerkUserId: string }[] = [];
+    let present = 0;
+    for (const user of page.page) {
+      if (user.tombstoned) {
+        tombstoned.push({ userId: user.userId, clerkUserId: user.clerkUserId });
+        continue;
+      }
+      const response = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(user.clerkUserId)}`, { headers });
+      if (response.status === 404) {
+        const error = await response.json() as { errors?: { code?: unknown }[] };
+        if (error.errors?.some(item => item.code === "resource_not_found")) {
+          missing.push({ userId: user.userId, clerkUserId: user.clerkUserId });
+          continue;
+        }
+      }
+      if (!response.ok) throw new Error(`Clerk user lookup failed (${response.status})`);
+      const clerkUser = await response.json() as { id?: unknown };
+      if (clerkUser.id !== user.clerkUserId) throw new Error("Clerk user identity mismatch");
+      present++;
+    }
+    return { present, missing, tombstoned, scanned: page.page.length,
+      isDone: page.isDone, continueCursor: page.continueCursor };
   },
 });
 
