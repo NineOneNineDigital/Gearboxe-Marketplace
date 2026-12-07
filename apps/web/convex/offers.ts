@@ -62,10 +62,10 @@ async function actions(ctx: Context, thread: Thread, user: User, now: number) {
   }
   if (thread.status !== "open" || now >= thread.expiresAt) return [];
   const [listing, cycle] = await Promise.all([ctx.db.get(thread.vehicleId), ctx.db.get(thread.cycleId)]);
-  if (!acceptsOffers(listing, now) || !cycle || cycle.closedAt !== undefined || cycle.winner) return [];
-  try { await contact(ctx, thread); } catch { return []; }
-  if (thread.senderId !== user._id) return ["accept", "counter", "decline"];
-  return seller ? [] : ["withdraw"];
+  if (!cycle || cycle.closedAt !== undefined || cycle.winner || !acceptsOffers(listing, now)) return [];
+  const closeActions = thread.senderId === user._id ? (seller ? [] : ["withdraw"]) : ["decline"];
+  try { await contact(ctx, thread); } catch { return closeActions; }
+  return thread.senderId === user._id ? closeActions : ["accept", "counter", "decline"];
 }
 async function summary(ctx: Context, thread: Thread, user: User, now: number) {
   const closure = await effective(ctx, thread, now);
@@ -185,19 +185,25 @@ export const respond = mutation({
     if (thread.version !== version || thread.status !== "open") throw conflict();
     const now = Date.now();
     if (now >= thread.expiresAt) throw new Error("This proposal has expired.");
+    const closure = await effective(ctx, thread, now);
+    if (closure) throw new Error(closure.status === "expired" ? "This proposal has expired." : "This offer is no longer open.");
     const [vehicle, cycle] = await Promise.all([ctx.db.get(thread.vehicleId), ctx.db.get(thread.cycleId)]);
-    if (!acceptsOffers(vehicle, now) || vehicle.userId !== thread.sellerId || !cycle || cycle.closedAt !== undefined || cycle.winner)
-      throw new Error("This listing no longer accepts responses to this offer.");
-    await contact(ctx, thread);
     const sender = thread.senderId === user._id;
     if (action === "withdraw" ? !sender || user._id !== thread.buyerId : sender) throw unavailable();
     if (action !== "counter" && dollars !== undefined) throw new Error("Only a counteroffer takes a price.");
-    if (user._id === thread.sellerId) {
-      await recordEngagementResponse(ctx, thread.vehicleId, thread.buyerId, thread.sellerId, now, "active");
-    }
+    if (!cycle || cycle.closedAt !== undefined) throw new Error("This offer is no longer open.");
+    if (!acceptsOffers(vehicle, now) || vehicle.userId !== thread.sellerId || cycle.winner)
+      throw new Error("This listing no longer accepts responses to this offer.");
     if (action === "withdraw" || action === "decline") {
+      if (user._id === thread.sellerId) {
+        await recordEngagementResponse(ctx, thread.vehicleId, thread.buyerId, thread.sellerId, now, "active");
+      }
       await closeThread(ctx, thread, action === "withdraw" ? "withdrawn" : "declined", now, user._id);
       return;
+    }
+    await contact(ctx, thread);
+    if (user._id === thread.sellerId) {
+      await recordEngagementResponse(ctx, thread.vehicleId, thread.buyerId, thread.sellerId, now, "active");
     }
     if (action === "counter") {
       if (dollars === undefined) throw new Error("Enter a whole-dollar price.");
