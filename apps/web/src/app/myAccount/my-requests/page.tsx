@@ -36,7 +36,8 @@ export default function MyRequestsPage() {
         yearMin: form.yearMin ? Number(form.yearMin) : undefined, yearMax: form.yearMax ? Number(form.yearMax) : undefined,
         maxMileage: form.maxMileage ? Number(form.maxMileage) : undefined,
         transmission: form.transmission || undefined, details: form.details || undefined };
-      if (editingId) await edit({ id: editingId, ...values }); else await create(values);
+      if (editingId) await edit({ id: editingId, ...values });
+      else await create({ ...values, radiusMiles: form.radiusMiles === "nationwide" ? null : values.radiusMiles });
       setForm(initialForm); setFeedback(editingId ? "Request updated." : "Your request is live."); setEditingId(null);
     } catch (error) { setFeedback(error instanceof Error ? error.message : "Could not post request."); }
     finally { setBusy(false); }
