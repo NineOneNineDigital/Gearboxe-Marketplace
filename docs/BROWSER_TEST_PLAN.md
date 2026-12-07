@@ -332,6 +332,11 @@ from the browser's port or a protected hosted frontend. It also does not replace
 the remaining hosted listing/photo-request deletion journey, actual webhook
 redelivery, concurrency, or approved privacy-policy checks. Existing unit tests
 cover both listing/photo-request participant roles and repeated/late callbacks.
+On December 7, `scripts/clerk-deletion-webhook.test.mjs` additionally exercised
+the Convex HTTP route with a real Svix signature: a forged callback was denied,
+and redelivering the same signed deletion preserved the first tombstone while
+rescheduling cleanup. This is local route coverage, not a hosted signed-webhook
+redelivery or concurrent-write result.
 
 All three accounts from the successful run were deleted, and neither synthetic
 request remained on the public board. Accounts from two interrupted setup/assertion
