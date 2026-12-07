@@ -23,13 +23,13 @@ export const metadata: Metadata = {
   metadataBase: appOrigin(),
   title: "Gearboxe Market",
   description:
-    "Discover private-party vehicles and connect directly with sellers.",
+    "Browse private-party vehicles across the U.S. Search by ZIP to see what's nearby. Availability varies by location.",
   openGraph: {
-    title: "Gearboxe Market", description: "Discover vehicles and connect with local sellers on Gearboxe.",
+    title: "Gearboxe Market", description: "Browse private-party vehicles across the U.S. Search by ZIP to see what's nearby. Availability varies by location.",
     type: "website", siteName: "Gearboxe", url: absoluteUrl("/"),
     images: [{ url: absoluteUrl("/opengraph-image"), width: 1200, height: 630 }],
   },
-  twitter: { card: "summary_large_image", images: [absoluteUrl("/opengraph-image")] },
+  twitter: { card: "summary_large_image", title: "Gearboxe Market", description: "Browse private-party vehicles across the U.S. Search by ZIP to see what's nearby. Availability varies by location.", images: [absoluteUrl("/opengraph-image")] },
 };
 
 export default function RootLayout({

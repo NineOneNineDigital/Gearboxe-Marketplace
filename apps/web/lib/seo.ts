@@ -21,7 +21,7 @@ export function absoluteUrl(path: string): string {
 
 export function vehicleBrowseMetadata(filtered = false): Metadata {
   const title = "Vehicles for sale | Gearboxe";
-  const description = "Find your next vehicle. Browse local listings by make, model, price, mileage, and location on Gearboxe.";
+  const description = "Browse private-party vehicles across the U.S. Search by ZIP to see what's nearby. Availability varies by location.";
   const url = absoluteUrl("/vehicles");
   const image = absoluteUrl("/opengraph-image");
   return {

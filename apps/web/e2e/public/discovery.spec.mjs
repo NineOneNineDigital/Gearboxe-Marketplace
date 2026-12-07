@@ -10,6 +10,29 @@ test("public seller entry and inventory navigation", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Find vehicles near you" })).toBeVisible();
 });
 
+test("homepage ZIP search starts nearby, reports invalid ZIPs, and keeps nationwide browsing available on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://api.zippopotam.us/us/27601", route => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ places: [{ latitude: "35.7796", longitude: "-78.6382" }] }),
+  }));
+  await page.route("https://api.zippopotam.us/us/99999", route => route.fulfill({ status: 404 }));
+  await page.goto("/");
+  const zip = page.getByLabel("Search near your ZIP");
+  await zip.fill("99999");
+  await page.getByRole("button", { name: "Search cars" }).click();
+  await expect(page.locator("#marketplace-zip-error")).toHaveText("ZIP code not found.");
+  await expect(page).toHaveURL(/\/$/);
+  await zip.fill("27601");
+  await page.getByRole("button", { name: "Search cars" }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/vehicles" && url.searchParams.get("zip") === "27601" && url.searchParams.get("radiusMiles") === "50");
+  await expect(page.getByText(/Showing vehicles within 50 miles of 27601/i).first()).toBeVisible();
+  await page.goto("/");
+  await page.getByLabel("Search near your ZIP").fill("");
+  await page.getByRole("button", { name: "Search cars" }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/vehicles" && !url.searchParams.has("zip"));
+});
+
 test("ZIP starts a 50-mile search and can return to nationwide", async ({ page }) => {
   await page.route("https://api.zippopotam.us/us/27601", route => route.fulfill({
     status: 200,
