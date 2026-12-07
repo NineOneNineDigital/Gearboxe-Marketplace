@@ -97,6 +97,47 @@ async function assertOwnedTaggedOfferFixture(manifest, local) {
   }
 }
 
+async function assertUnrelatedOfferDenial(manifest, local) {
+  const clerk = createClerkClient({ secretKey: local.CLERK_SECRET_KEY });
+  const withRole = async (role, fn) => {
+    const fixture = manifest.users.find(user => user.role === role);
+    const user = await clerk.users.getUser(fixture.clerkUserId);
+    if (user.privateMetadata?.runId !== (fixture.fixtureRunId || manifest.runId) ||
+        user.privateMetadata?.fixtureRole !== role) throw new Error(`${role} fixture tag mismatch`);
+    const session = await clerk.sessions.createSession({ userId: user.id });
+    try {
+      const jwt = (await clerk.sessions.getToken(session.id, "convex", 60)).jwt;
+      const client = new ConvexHttpClient(local.NEXT_PUBLIC_CONVEX_URL);
+      client.setAuth(jwt);
+      return await fn(client);
+    } finally {
+      await clerk.sessions.revokeSession(session.id);
+    }
+  };
+  const ref = name => makeFunctionReference(name);
+  const publicVehicle = await new ConvexHttpClient(local.NEXT_PUBLIC_CONVEX_URL)
+    .query(ref("vehicles:getPublicVehicleById"), { id: manifest.offerVehicleId });
+  if (!publicVehicle || publicVehicle.status !== "reserved") throw new Error("Expected the tagged Reserved listing");
+  const conversation = await withRole("buyer-a", client => client.query(ref("conversations:getConversationByParticipants"), {
+    vehicleId: manifest.offerVehicleId, otherUserId: publicVehicle.userId,
+  }));
+  if (!conversation) throw new Error("Tagged buyer offer conversation missing");
+  const threads = await withRole("buyer-a", client => client.query(ref("offers:forConversation"), {
+    conversationId: conversation._id, paginationOpts: { cursor: null, numItems: 10 },
+  }));
+  const accepted = threads.page.find(thread => thread.vehicleId === manifest.offerVehicleId && thread.status === "reserved");
+  if (!accepted) throw new Error("Tagged accepted offer missing");
+  await withRole("unrelated", async client => {
+    if (await client.query(ref("offers:get"), { threadId: accepted.id }) !== null)
+      throw new Error("Unrelated account could read the private offer");
+    let denied = false;
+    try {
+      await client.query(ref("offers:forConversation"), { conversationId: conversation._id, paginationOpts: { cursor: null, numItems: 10 } });
+    } catch (error) { denied = /Offer unavailable/.test(String(error)); }
+    if (!denied) throw new Error("Unrelated account could list private offers");
+  });
+}
+
 async function signIn(page, account) {
   await page.goto("/sign-in");
   await page.getByRole("textbox", { name: "Email address" }).fill(account.email);
@@ -177,6 +218,7 @@ test("a counteroffer reserves one listing while another buyer's offer stays priv
     const unrelatedPage = await pageFor(unrelated);
     await unrelatedPage.goto(buyerAThreadPath);
     await expect(unrelatedPage.getByRole("region", { name: "Private offer" })).toHaveCount(0);
+    await assertUnrelatedOfferDenial(manifest, local);
   } finally {
     await Promise.all(contexts.map(context => context.close()));
   }

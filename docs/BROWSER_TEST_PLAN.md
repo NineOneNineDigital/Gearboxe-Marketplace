@@ -60,12 +60,24 @@ frontend and its matching development backend before running. This test changes
 that listing to Reserved, so do not reuse a listing needed by the Active or
 Sold browser phases. It checks the browser's offer → counter → accept path,
 competing-offer display, the tagged listing's Reserved badge in nationwide
-search, Reserved structured metadata, new-offer controls, and unrelated-thread
-view. It does
+search, Reserved structured metadata, new-offer controls, unrelated-thread
+view, and direct backend denial for an unrelated account reading or listing the
+private accepted offer. It does
 not prove concurrent acceptance, server-side stale-version denial, notification
 delivery, ZIP visibility, isolated staging, or CI readiness. Do not
 run it against production or the shared-development Preview as a substitute
 for the isolated launch gate.
+
+After either a pass or partial failure, record the tagged listing and offer
+state. If it reached Reserved, use the normal seller or authorized support
+agreement closeout to mark it Sold or Available again; withdraw it if it becomes
+Available. If it is still Active, withdraw the tagged listing through normal
+seller controls after recording any open proposals. Do not reuse that listing
+for another offer test: a release starts a new offer generation, and prior
+proposal history stays with the tagged accounts until the approved retention
+clock applies. Prepare a fresh tagged Active listing for each run. Never
+bulk-delete untagged development inventory or participant history to reset this
+suite.
 
 On December 1, a tagged synthetic development run completed the local
 rejection/correction/resubmission/approval and enhanced title/lien review
