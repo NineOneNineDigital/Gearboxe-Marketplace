@@ -65,22 +65,36 @@ test("no approved policies means public acceptance is disabled without writes", 
   const f = fixture(t);
   assert.equal(PUBLISHED_POLICY_PAIR, null);
   assert.equal(await f.call(users.publishedPolicies), null);
-  assert.deepEqual(await f.call(users.currentPolicyStatus), { published: null, provisioned: true, accepted: false });
+  assert.deepEqual(await f.call(users.currentPolicyStatus), { published: null, provisioned: true, accepted: false, exempt: false });
   await assert.rejects(f.call(users.acceptPolicies, acceptance(first)), /not available/);
   assert.equal(f.rows("policyAcceptances").length, 0);
 });
 
 test("current acceptance status is private, provision-aware and version-specific", async t => {
   const f = fixture(t);
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: false, exempt: false });
   await f.record();
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: true });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: true, exempt: false });
   const next = { ...first, privacyVersion: "test-privacy-2", privacyUrl: "/privacy/test-privacy-2" };
-  assert.deepEqual(await currentPolicyStatus(f.ctx, next), { published: next, provisioned: true, accepted: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, next), { published: next, provisioned: true, accepted: false, exempt: false });
   f.as("other");
   assert.equal((await currentPolicyStatus(f.ctx, first)).accepted, false);
   f.as("new-clerk-account");
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: false, accepted: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: false, accepted: false, exempt: false });
+});
+
+test("policy status explicitly exempts only signed pre-cutover accounts", async t => {
+  const f = fixture(t);
+  const owner = f.rows("users").find(row => row._id === "owner");
+  owner.clerkCreatedAt = 99;
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100),
+    { published: first, provisioned: true, accepted: false, exempt: true });
+  assert.equal(f.rows("policyAcceptances").length, 0);
+  owner.clerkCreatedAt = 100;
+  assert.equal((await currentPolicyStatus(f.ctx, first, 100)).exempt, false);
+  owner.clerkCreatedAt = undefined;
+  owner.createdAt = 1;
+  assert.equal((await currentPolicyStatus(f.ctx, first, 100)).exempt, false);
 });
 
 test("explicit consent, exact current pair and effective dates are required", async t => {

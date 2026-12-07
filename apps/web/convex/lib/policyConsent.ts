@@ -55,15 +55,18 @@ export async function requireMarketplaceConsent(
 export async function currentPolicyStatus(
   ctx: QueryCtx,
   published: PublishedPolicyPair | null = PUBLISHED_POLICY_PAIR,
+  cutoverAt: number | null = SIGNUP_CONSENT_CUTOVER_AT,
 ) {
   const user = await getCurrentUser(ctx);
-  if (!published) return { published: null, provisioned: user !== null, accepted: false };
-  if (!user) return { published, provisioned: false, accepted: false };
+  if (!published) return { published: null, provisioned: user !== null, accepted: false, exempt: false };
+  if (!user) return { published, provisioned: false, accepted: false, exempt: false };
+  const exempt = cutoverAt !== null && Number.isSafeInteger(cutoverAt) && cutoverAt > 0 &&
+    user.clerkCreatedAt !== undefined && user.clerkCreatedAt < cutoverAt;
   const acceptance = await ctx.db.query("policyAcceptances")
     .withIndex("by_user_pair", q => q.eq("userId", user._id)
       .eq("termsVersion", published.termsVersion).eq("privacyVersion", published.privacyVersion))
     .unique();
-  return { published, provisioned: true, accepted: acceptance !== null };
+  return { published, provisioned: true, accepted: acceptance !== null, exempt };
 }
 
 // The registry argument is for focused tests; public callers cannot supply it.

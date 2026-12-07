@@ -373,6 +373,7 @@ export const confirmAvailability = mutation({
     const user = await requireCurrentUser(ctx);
     const vehicle = await ctx.db.get(id);
     if (!vehicle || vehicle.userId !== user._id) throw new Error("Listing not found");
+    await requireMarketplaceConsent(ctx);
     if (!["active", "approved"].includes(vehicle.status) || vehicle.moderationRemovedAt !== undefined) throw new Error("Only available listings can be confirmed");
     if (vehicle.availabilityDueAt !== expectedDueAt) return false; // retry or stale client
     const now = Date.now();

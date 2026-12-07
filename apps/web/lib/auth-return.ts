@@ -11,3 +11,15 @@ export function listingReturnPath(search: string): string {
 export function policyConsentPath(search: string): string {
   return `/accept-policies?next=${encodeURIComponent(listingReturnPath(search))}`;
 }
+
+// Sign-in may resume a pending signup's consent handoff. Rebuild the nested
+// path rather than trusting a URL supplied in the outer `next` parameter. A
+// signup intent is deliberately dropped: signing in may switch accounts.
+export function signInReturnPath(search: string): string {
+  const next = new URLSearchParams(search).get("next");
+  if (!next?.startsWith("/accept-policies?")) return listingReturnPath(search);
+  const nested = new URLSearchParams(next.slice("/accept-policies?".length));
+  if ([...nested.keys()].some(key => key !== "next" && key !== "policyIntent") ||
+      nested.getAll("next").length !== 1 || nested.getAll("policyIntent").length > 1) return "/myAccount";
+  return policyConsentPath(`?${nested.toString()}`);
+}

@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GoogleIcon } from "@/components/ui/google-icon";
-import { listingReturnPath } from "@/lib/auth-return";
+import { listingReturnPath, signInReturnPath } from "@/lib/auth-return";
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import Link from "next/link";
@@ -22,14 +22,16 @@ export default function SignInPage() {
   const [error, setError] = useState("");
   const [returnTo, setReturnTo] = useState("/myAccount");
 
-  useEffect(() => setReturnTo(listingReturnPath(window.location.search)), []);
+  useEffect(() => setReturnTo(signInReturnPath(window.location.search)), []);
+  const signupDestination = returnTo.startsWith("/accept-policies?")
+    ? listingReturnPath(returnTo.slice("/accept-policies".length)) : returnTo;
 
   // A full navigation ensures Clerk's newly active session is available to
   // the destination page, including when the client router is still hydrating.
   useEffect(() => {
     if (authLoaded && isSignedIn) {
       const timer = setTimeout(() => {
-        window.location.replace(listingReturnPath(window.location.search));
+        window.location.replace(signInReturnPath(window.location.search));
       }, 100);
 
       return () => clearTimeout(timer);
@@ -42,7 +44,7 @@ export default function SignInPage() {
 
     // Check if user is already signed in
     if (isSignedIn) {
-      window.location.replace(listingReturnPath(window.location.search));
+      window.location.replace(signInReturnPath(window.location.search));
       return;
     }
 
@@ -57,7 +59,7 @@ export default function SignInPage() {
 
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
-        window.location.replace(listingReturnPath(window.location.search));
+        window.location.replace(signInReturnPath(window.location.search));
       } else {
         setError("Sign in failed. Please check your credentials.");
       }
@@ -72,7 +74,7 @@ export default function SignInPage() {
         errorMessage.includes("session already exists") ||
         errorMessage.includes("already signed in")
       ) {
-        window.location.replace(listingReturnPath(window.location.search));
+        window.location.replace(signInReturnPath(window.location.search));
         return;
       }
 
@@ -234,7 +236,7 @@ export default function SignInPage() {
                 void signIn?.authenticateWithRedirect({
                   strategy: "oauth_google",
                   redirectUrl: "/sso-callback",
-                  redirectUrlComplete: listingReturnPath(window.location.search),
+                  redirectUrlComplete: signInReturnPath(window.location.search),
                 }).catch((err: unknown) => {
                   setError(isClerkAPIResponseError(err) ? err.errors[0]?.message || "Google sign-in could not start" : "Google sign-in could not start");
                   setIsLoading(false);
@@ -251,7 +253,7 @@ export default function SignInPage() {
           <p className="text-sm text-gray-500">
             Don&apos;t have an account?{" "}
             <Link
-              href={returnTo === "/myAccount" ? "/sign-up" : `/sign-up?next=${encodeURIComponent(returnTo)}`}
+              href={signupDestination === "/myAccount" ? "/sign-up" : `/sign-up?next=${encodeURIComponent(signupDestination)}`}
               className="font-medium text-primary hover:text-primary/80"
             >
               Sign up here
