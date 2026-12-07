@@ -172,6 +172,9 @@ export default defineSchema({
       v.literal("superAdmin")
     ),
     createdAt: v.number(),
+    // Signed Clerk creation time for future signup-consent cohort decisions.
+    // Optional until legacy accounts have been backfilled and audited.
+    clerkCreatedAt: v.optional(v.number()),
   }).index("byExternalId", ["externalId"]).index("byEmail", ["email"]),
 
   cities: defineTable({

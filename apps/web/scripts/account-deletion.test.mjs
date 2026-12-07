@@ -31,7 +31,7 @@ const wantedConversations = await import("../convex/wantedConversations.ts");
 
 function fixture() {
   let subject = "clerk-owner";
-  const owner = { _id: "owner", externalId: "clerk-owner", name: "Private Seller", email: "seller@example.com", phone: "919-555-0100", emailVerified: true, phoneVerified: true, role: "user", createdAt: 1 };
+  const owner = { _id: "owner", externalId: "clerk-owner", name: "Private Seller", email: "seller@example.com", phone: "919-555-0100", emailVerified: true, phoneVerified: true, role: "user", createdAt: 1, clerkCreatedAt: 1_700_000_000_000 };
   const vehicle = { _id: "vehicle", userId: "owner", status: "active", title: "Private car", make: "Honda", model: "Pilot", year: 2019, mileage: 100, price: 1000, photos: ["https://example.com/car.jpg"], media: [], description: "Private description", contactInfo: "private phone", vin: "PRIVATEVIN", location: { city: "Raleigh", state: "NC" }, createdAt: 1 };
   const wanted = { _id: "wanted", userId: "owner", status: "active", title: "Wanted family SUV", maxBudget: 28000, zip: "27601", area: "Raleigh, NC", make: "Honda", createdAt: 1 };
   const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", emailVerified: true, role: "user" }, { _id: "outsider", externalId: "clerk-outsider", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], conversations: [], messages: [], photoRequests: [], photoRequestEntries: [], wantedConversations: [], wantedMessages: [], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
@@ -69,6 +69,7 @@ test("Clerk deletion creates an idempotent scrubbed tombstone and delayed upsert
   assert.equal(f.owner.name, "Deleted account");
   assert.equal(f.owner.email, "");
   assert.equal(f.owner.phone, undefined);
+  assert.equal(f.owner.clerkCreatedAt, undefined);
   assert.ok(f.owner.deletedAt);
   assert.deepEqual(f.scheduled[0][2], { userId: "owner", phase: "vehicles", cursor: null });
   const firstDeletedAt = f.owner.deletedAt;

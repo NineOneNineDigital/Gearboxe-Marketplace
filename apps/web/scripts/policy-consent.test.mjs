@@ -138,6 +138,35 @@ test("legacy users and duplicate Clerk callbacks never receive invented acceptan
   assert.equal(f.rows("policyAcceptances").length, 0);
 });
 
+test("signed Clerk creation time survives delayed webhook delivery and cannot be rewritten", async t => {
+  const f = fixture(t);
+  const deliveredAt = 1_800_000_000_000;
+  const createdAt = 1_700_000_000_000;
+  f.at(deliveredAt);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  const data = { id: "clerk-legacy", created_at: createdAt, email_addresses: [], phone_numbers: [] };
+  await f.call(users.upsertFromClerk, { data });
+  const row = f.rows("users").find(user => user.externalId === data.id);
+  assert.equal(row.createdAt, deliveredAt);
+  assert.equal(row.clerkCreatedAt, createdAt);
+  await f.call(users.upsertFromClerk, { data: { ...data, created_at: createdAt + 1000 } });
+  assert.equal(row.clerkCreatedAt, createdAt);
+  assert.equal((await f.call(users.getUserById, { id: row._id })).clerkCreatedAt, undefined);
+});
+
+test("invalid Clerk creation time remains unknown until a valid signed callback", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  const data = { id: "clerk-unknown", created_at: Number.MAX_SAFE_INTEGER, email_addresses: [], phone_numbers: [] };
+  await f.call(users.upsertFromClerk, { data });
+  const row = f.rows("users").find(user => user.externalId === data.id);
+  assert.equal(row.clerkCreatedAt, undefined);
+  await f.call(users.upsertFromClerk, { data: { ...data, created_at: 1_700_000_000_000 } });
+  assert.equal(row.clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
 test("owner-only history and public users reveal no other account consent metadata", async t => {
   const f = fixture(t);
   await f.record();

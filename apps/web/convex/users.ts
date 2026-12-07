@@ -80,6 +80,13 @@ export const upsertFromClerk = internalMutation({
   async handler(ctx, { data }) {
     const email = data.email_addresses?.find(address => address.id === data.primary_email_address_id);
     const phone = data.phone_numbers?.find(number => number.id === data.primary_phone_number_id);
+    const now = Date.now();
+    // This is Clerk's signed account-creation time, not webhook delivery time.
+    // A missing or malformed value must remain unknown for the future signup
+    // consent cohort rather than silently treating a legacy account as new.
+    const clerkCreatedAt = Number.isSafeInteger(data.created_at) &&
+      data.created_at >= 946684800000 && data.created_at <= now + 86400000
+      ? data.created_at : undefined;
     const userAttributes = {
       name: `${data.first_name || ""} ${data.last_name || ""}`.trim() || "User",
       externalId: data.id,
@@ -88,7 +95,8 @@ export const upsertFromClerk = internalMutation({
       phone: phone?.phone_number,
       phoneVerified: phone?.verification?.status === "verified",
       role: "user" as const, // Default role for new users
-      createdAt: Date.now(),
+      createdAt: now,
+      clerkCreatedAt,
     };
 
     const user = await userByExternalId(ctx, data.id);
@@ -106,6 +114,10 @@ export const upsertFromClerk = internalMutation({
         emailVerified: userAttributes.emailVerified,
         phone: userAttributes.phone,
         phoneVerified: userAttributes.phoneVerified,
+        // Backfill from a later signed callback, but never rewrite an already
+        // recorded Clerk creation time.
+        ...(user.clerkCreatedAt === undefined && clerkCreatedAt !== undefined
+          ? { clerkCreatedAt } : {}),
       });
     }
   },
@@ -133,6 +145,7 @@ export const deleteFromClerk = internalMutation({
     await ctx.db.patch(user._id, {
       deletedAt, name: "Deleted account", email: "", phone: undefined,
       emailVerified: false, phoneVerified: false, role: "user", notificationPreferences: undefined,
+      clerkCreatedAt: undefined,
     });
     await ctx.scheduler.runAfter(0, internal.accountDeletion.cleanup, { userId: user._id, phase: "vehicles", cursor: null });
   },
