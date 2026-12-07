@@ -53,7 +53,7 @@ function OfferCard({ offer, userId }: { offer: Offer; userId: Id<"users"> }) {
     <div className="flex flex-wrap justify-between gap-2"><div><h3 className="font-semibold">Private offer: {money(offer.priceCents)}</h3><p className="text-sm capitalize text-muted-foreground">{offer.status.replaceAll("_", " ")}</p>{offer.status === "open" && <p className="text-sm text-muted-foreground">Proposed by {actorLabel(offer.senderId).toLowerCase()} · awaiting a response</p>}</div>{offer.status === "open" && <p className="text-sm text-muted-foreground">Expires {date(offer.expiresAt)}</p>}</div>
     {offer.status === "reserved" && <p className="text-sm">Accepting records a nonbinding agreement in principle and marks this listing Reserved. You and the other person still decide how to inspect, pay for, and transfer the vehicle. Gearboxe does not hold purchase funds.</p>}
     {offer.status === "awaiting_outcome" && <p className="text-sm">Either person can end this nonbinding agreement. The seller must then mark the vehicle Sold or Available again; cancellation alone does not change the listing.</p>}
-    {offer.competingReservation && <p className="text-sm">This vehicle is Reserved. Your proposal remains visible until it expires, but cannot be accepted while the reservation is active. If the vehicle becomes available again, send a new offer.</p>}
+    {offer.competingReservation && <p className="text-sm">This vehicle is Reserved. Your proposal remains visible until it expires or is closed, but cannot be accepted while the reservation is active. If the vehicle becomes available again, send a new offer.</p>}
     {offer.checkAt && <p className="text-sm">Reservation check: {date(offer.checkAt)}</p>}
     {offer.needsReview && offer.sellerId === userId && <p className="text-sm">Your vehicle has been Reserved for seven days. Mark it Sold, make it Available again, or extend the reservation once for seven days. If you need more time after that, contact support.</p>}
     {!choice && <div className="flex flex-wrap gap-2">{offer.allowedActions.map(action => <Button key={action} variant="outline" size="sm" onClick={() => { setError(""); setChoice(action); }}>{labels[action] ?? action}</Button>)}</div>}
@@ -72,6 +72,6 @@ function OfferCard({ offer, userId }: { offer: Offer; userId: Id<"users"> }) {
 export function OfferThread({ conversationId, userId }: { conversationId: Id<"conversations">; userId: Id<"users"> }) {
   const offers = usePaginatedQuery(api.offers.forConversation, { conversationId }, { initialNumItems: 10 });
   if (offers.status === "LoadingFirstPage") return <p role="status" className="p-4 text-sm">Loading offers…</p>;
-  if (!offers.results.length) return null;
-  return <div className="space-y-3 border-b bg-gray-50 p-4"><h2 className="font-semibold">Offers</h2>{offers.results.map(offer => <OfferCard key={offer.id} offer={offer} userId={userId} />)}{offers.status === "CanLoadMore" && <Button variant="outline" size="sm" onClick={() => offers.loadMore(10)}>Load older offers</Button>}</div>;
+  if (!offers.results.length && offers.status === "Exhausted") return null;
+  return <div className="space-y-3 border-b bg-gray-50 p-4"><h2 className="font-semibold">Offers</h2>{offers.results.map(offer => <OfferCard key={offer.id} offer={offer} userId={userId} />)}{offers.results.length === 0 && <p role="status" className="text-sm text-muted-foreground">Checking older offer history…</p>}{offers.status === "CanLoadMore" && <Button variant="outline" size="sm" onClick={() => offers.loadMore(10)}>Load older offers</Button>}</div>;
 }

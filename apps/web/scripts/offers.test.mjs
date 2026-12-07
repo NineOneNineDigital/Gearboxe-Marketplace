@@ -193,6 +193,65 @@ test("a later block stops new negotiation but does not trap cancellation or sell
   assert.equal(f.get("vehicle").status, "sold");
 });
 
+test("blocked or unverified participants can close open offers but cannot continue negotiation", async t => {
+  const f = fixture(t), id = await f.submit();
+  f.rows("userBlocks").push({ userId: "seller", blockedUserId: "buyer" });
+  f.get("buyer").emailVerified = false;
+  f.as("seller");
+  assert.deepEqual((await f.call(offers.get, { threadId: id })).allowedActions, ["decline"]);
+  await assert.rejects(f.call(offers.respond, { threadId: id, version: 1, action: "counter", dollars: 9000 }), /Verify/);
+  await f.call(offers.respond, { threadId: id, version: 1, action: "decline" });
+  assert.equal(f.get(id).status, "declined");
+  assert.equal(f.rows("engagementPairs")[0].respondedAt, f.time());
+
+  f.rows("userBlocks").length = 0;
+  f.get("buyer").emailVerified = true;
+  f.as("buyer");
+  const next = await f.submit("withdraw-me");
+  f.rows("userBlocks").push({ userId: "buyer", blockedUserId: "seller" });
+  f.as("buyer");
+  assert.deepEqual((await f.call(offers.get, { threadId: next })).allowedActions, ["withdraw"]);
+  await f.call(offers.respond, { threadId: next, version: 1, action: "withdraw" });
+  assert.equal(f.get(next).status, "withdrawn");
+});
+
+test("competing offers stay visible but inactive while a different buyer holds the reservation", async t => {
+  const f = fixture(t), winner = await f.submit();
+  f.as("other"); const competing = await f.submit("other-buyer");
+  f.as("seller"); await f.call(offers.respond, { threadId: winner, version: 1, action: "accept" });
+  assert.deepEqual((await f.call(offers.get, { threadId: competing })).allowedActions, []);
+  await assert.rejects(f.call(offers.respond, { threadId: competing, version: 1, action: "accept" }), /no longer accepts/);
+  f.as("other");
+  assert.deepEqual((await f.call(offers.get, { threadId: competing })).allowedActions, []);
+  await assert.rejects(f.call(offers.respond, { threadId: competing, version: 1, action: "withdraw" }), /no longer accepts/);
+  assert.equal(f.get(competing).status, "open");
+  assert.equal(f.get("vehicle").status, "reserved");
+});
+
+test("listing availability expiry prevents direct closure of a closed proposal", async t => {
+  const f = fixture(t), id = await f.submit();
+  f.get("vehicle").availabilityDueAt = f.time() + 1000;
+  f.at(f.time() + 1000);
+  f.as("seller");
+  assert.equal((await f.call(offers.get, { threadId: id })).status, "listing_closed");
+  await assert.rejects(f.call(offers.respond, { threadId: id, version: 1, action: "decline" }), /no longer/);
+  f.as("buyer");
+  await assert.rejects(f.call(offers.respond, { threadId: id, version: 1, action: "withdraw" }), /no longer/);
+  assert.equal(f.get(id).status, "open");
+  assert.equal(f.rows("engagementPairs")[0].respondedAt, undefined);
+});
+
+test("an empty filtered offer page preserves the cursor to older visible offers", async t => {
+  const f = fixture(t), older = await f.submit();
+  const original = f.get(older);
+  f.rows("offerThreads").push({ ...structuredClone(original), _id: "newer-expired", requestId: "newer", status: "declined", closedAt: f.time() - 1, purgeAt: f.time() - 1 });
+  const first = await f.call(offers.forConversation, { conversationId: original.conversationId, paginationOpts: { numItems: 1, cursor: null } });
+  assert.deepEqual(first.page, []);
+  assert.equal(first.isDone, false);
+  const second = await f.call(offers.forConversation, { conversationId: original.conversationId, paginationOpts: { numItems: 1, cursor: first.continueCursor } });
+  assert.equal(second.page[0].id, older);
+});
+
 test("old and competing proposals never revive, expiry is authoritative, and a fresh thread has its own retention date", async t => {
   const f = fixture(t), id = await f.submit(), expiry = f.get(id).expiresAt;
   f.at(expiry); f.as("seller");
