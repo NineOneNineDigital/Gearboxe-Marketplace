@@ -64,17 +64,25 @@ function fixture() {
 
 test("Clerk deletion creates an idempotent scrubbed tombstone and delayed upsert cannot restore it", async () => {
   const f = fixture();
+  f.owner.suspendedAt = 123;
+  f.owner.suspensionReason = "Private safety case details";
   await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
   assert.equal(f.owner._id, "owner");
   assert.equal(f.owner.name, "Deleted account");
   assert.equal(f.owner.email, "");
   assert.equal(f.owner.phone, undefined);
   assert.equal(f.owner.clerkCreatedAt, undefined);
+  assert.equal(f.owner.suspendedAt, undefined);
+  assert.equal(f.owner.suspensionReason, undefined);
   assert.ok(f.owner.deletedAt);
   assert.deepEqual(f.scheduled[0][2], { userId: "owner", phase: "vehicles", cursor: null });
   const firstDeletedAt = f.owner.deletedAt;
+  f.owner.suspendedAt = 123;
+  f.owner.suspensionReason = "Legacy duplicate reason";
   await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
   assert.equal(f.owner.deletedAt, firstDeletedAt);
+  assert.equal(f.owner.suspendedAt, undefined);
+  assert.equal(f.owner.suspensionReason, undefined);
   await users.upsertFromClerk._handler(f.ctx, { data: { id: "clerk-owner", first_name: "Restored", last_name: "Name", email_addresses: [] } });
   assert.equal(f.owner.name, "Deleted account");
   assert.equal(await auth.getCurrentUser(f.ctx), null);
@@ -192,8 +200,13 @@ test("deleting the listing buyer and wanted seller leaves the opposite participa
 
 test("bounded cleanup archives public listings and scrubs wanted source while preserving IDs", async () => {
   const f = fixture();
+  f.wanted.moderationReason = "Copied private suspension reason";
   await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
+  f.owner.suspendedAt = 123;
+  f.owner.suspensionReason = "Legacy duplicate reason";
   await deletion.cleanup._handler(f.ctx, { userId: "owner", phase: "vehicles", cursor: null });
+  assert.equal(f.owner.suspendedAt, undefined);
+  assert.equal(f.owner.suspensionReason, undefined);
   assert.equal(f.vehicle.status, "archived");
   assert.deepEqual(f.vehicle.photos, []);
   assert.equal(f.vehicle.contactInfo, "");
@@ -204,6 +217,7 @@ test("bounded cleanup archives public listings and scrubs wanted source while pr
   assert.equal(f.wanted.status, "deleted");
   assert.equal(f.wanted.zip, "");
   assert.equal(f.wanted.title, "");
+  assert.equal(f.wanted.moderationReason, undefined);
   const selection = { _id: "selection", sellerId: "owner", status: "pending" };
   f.tables.photoPublicSelections.push(selection);
   await deletion.cleanup._handler(f.ctx, { userId: "owner", phase: "photoPublicSelections", cursor: null });

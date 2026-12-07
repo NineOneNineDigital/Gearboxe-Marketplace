@@ -336,7 +336,7 @@ export const setSuspension = mutation({
     const admin = await requireAdmin(ctx);
     const target = await ctx.db.get(args.targetUserId);
     const reason = trustReason(args.reason);
-    if (!target || target.role !== "user")
+    if (!target || target.deletedAt !== undefined || target.role !== "user")
       throw new Error("Only regular user accounts can be suspended here");
     await ctx.db.patch(target._id, {
       suspendedAt: args.suspended ? Date.now() : undefined, suspensionReason: args.suspended ? reason : undefined

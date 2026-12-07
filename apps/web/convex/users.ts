@@ -210,6 +210,8 @@ export const deleteFromClerk = internalMutation({
       return;
     }
     if (user.deletedAt !== undefined) {
+      if (user.suspendedAt !== undefined || user.suspensionReason !== undefined)
+        await ctx.db.patch(user._id, { suspendedAt: undefined, suspensionReason: undefined });
       await ctx.scheduler.runAfter(0, internal.accountDeletion.cleanup, { userId: user._id, phase: "vehicles", cursor: null });
       return;
     }
@@ -219,7 +221,7 @@ export const deleteFromClerk = internalMutation({
     await ctx.db.patch(user._id, {
       deletedAt, name: "Deleted account", email: "", phone: undefined,
       emailVerified: false, phoneVerified: false, role: "user", notificationPreferences: undefined,
-      clerkCreatedAt: undefined,
+      clerkCreatedAt: undefined, suspendedAt: undefined, suspensionReason: undefined,
     });
     await ctx.scheduler.runAfter(0, internal.accountDeletion.cleanup, { userId: user._id, phase: "vehicles", cursor: null });
   },

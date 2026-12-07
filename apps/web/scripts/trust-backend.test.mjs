@@ -138,6 +138,15 @@ test("suspending an account removes its active wanted requests and does not repu
   await trust.setSuspension._handler(f.ctx, { targetUserId: "other", suspended: false, reason: "spam" });
   assert.equal(f.tables.wantedRequests[0].status, "removed");
 });
+test("deleted account tombstones cannot receive a new suspension reason", async () => {
+  const f = fixture();
+  f.user.role = "admin";
+  const deleted = { _id: "deleted", role: "user", deletedAt: 123 };
+  f.tables.users.push(deleted);
+  await assert.rejects(trust.setSuspension._handler(f.ctx, { targetUserId: "deleted", suspended: true, reason: "spam" }), /Only regular user accounts/);
+  assert.equal(deleted.suspensionReason, undefined);
+  assert.equal(f.tables.adminAuditLog?.length ?? 0, 0);
+});
 test("expired documents and tagged orphan files are removed without deleting other storage",async()=>{
  const f=fixture();const storageId=await f.ctx.storage.store(new Blob(["old"],{type:"application/pdf; gearboxe=ownership-document"}));
  f.tables.ownershipDocuments=[{_id:"document",storageId,expiresAt:0}];await trust.cleanupDocuments._handler(f.ctx,{});assert.equal(f.blobs.size,0);

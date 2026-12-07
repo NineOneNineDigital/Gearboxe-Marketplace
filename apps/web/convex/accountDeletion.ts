@@ -47,6 +47,8 @@ export const cleanup = internalMutation({
   handler: async (ctx, { userId, phase, cursor }) => {
     const user = await ctx.db.get(userId);
     if (!user || user.deletedAt === undefined || phase === "done") return;
+    if (user.suspendedAt !== undefined || user.suspensionReason !== undefined)
+      await ctx.db.patch(userId, { suspendedAt: undefined, suspensionReason: undefined });
     if (phase === "vehicles") {
       const page = await ctx.db.query("vehicles").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 1 });
       for (const vehicle of page.page) {
@@ -72,7 +74,7 @@ export const cleanup = internalMutation({
       for (const row of page.page) await ctx.db.patch(row._id, { status: "deleted", deletedAt: user.deletedAt,
         title: "", maxBudget: 0, zip: "", area: "", radiusMiles: undefined, make: undefined,
         model: undefined, yearMin: undefined, yearMax: undefined, maxMileage: undefined,
-        transmission: undefined, details: undefined, updatedAt: Date.now() });
+        transmission: undefined, details: undefined, moderationReason: undefined, updatedAt: Date.now() });
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }
