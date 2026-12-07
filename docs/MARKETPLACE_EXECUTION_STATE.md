@@ -18,7 +18,7 @@
 
 ## Active assignments and integration state
 
-- `origin/dev` at `8ece3170` includes merged [PR #15](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/15). GitHub showed no open pull requests in a December 7 query.
+- `origin/dev` at `8ece3170` includes merged [PR #15](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/15). [Draft PR #16](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/16) now carries the guarded offer browser slice against `dev`.
 - The local `/Users/malcolmnunley/NineOneNine/car-market` checkout is on `codex/staging-signoff-2026-12-02` at `15c3a6ba` with uncommitted policy, retention, account deletion, and sharing work. Do not reset or overwrite it.
 - This isolated checkout at `/private/tmp/gearboxe-marketplace-execution` is on `codex/marketplace-offer-e2e` and starts from the same tree as merged `origin/dev`. The GBXMRKT-3 offer browser path is implemented in `apps/web/e2e/authenticated/offers.spec.mjs`; provider-backed verification remains pending.
 - No production deployment, live payment, DNS change, or destructive data operation is authorized by this execution snapshot.
@@ -26,6 +26,7 @@
 ## Verification and immediate next actions
 
 - On this December 7 candidate, repository lint and typecheck passed; 355 web tests and six token tests passed. The new offer test passed syntax and Playwright discovery checks. No browser test or build was run on this candidate; this evidence does not verify the offer journey or hosted behavior.
+- Draft PR #16's Vercel Preview failed at `apps/web/scripts/deployment-target.mjs` with `Shared development backend builds require a Vercel Preview on dev`. This is the configured isolation guard rejecting a feature-branch build with shared development providers; it is not a successful staging deployment. Resolve under GBXMRKT-1 by supplying an isolated provider target, without weakening the guard or pointing this branch at production.
 - Execute the offer browser path only with a separate tagged active listing, synthetic seller and two verified test buyers, matched offer switches, and a verified isolated target. Add concurrency, stale-version, notification, and public Reserved-discovery coverage before closing GBXMRKT-3.
 - Record the staging target identities and protection under GBXMRKT-1 without secrets. If provider access or an isolated target is missing, document that blocker and continue independent code review and implementation.
 - Reconcile each In Review issue against its full acceptance criteria. Do not mark offer, reserved-listing, or new marketplace flow issues Done solely from unit tests or the shared-development Preview.
