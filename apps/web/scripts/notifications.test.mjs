@@ -88,6 +88,21 @@ test("favorites require verified buyer email, but removal stays available", asyn
   await assert.rejects(favorites.addFavorite._handler(f.ctx, { vehicleId: "car" }), /Authentication/);
 });
 
+test("blocked buyers cannot favorite or notify the seller in either direction", async () => {
+  for (const [userId, blockedUserId] of [["buyer", "seller"], ["seller", "buyer"]]) {
+    const f = fixture();
+    f.add("userBlocks", { _id: "block", userId, blockedUserId });
+    await assert.rejects(favorites.addFavorite._handler(f.ctx, { vehicleId: "car" }), /unavailable/);
+    assert.equal(f.rows("favorites").length, 0);
+    assert.equal(f.rows("notifications").length, 0);
+    assert.equal(f.rows("emailOutbox").length, 0);
+
+    f.add("favorites", { _id: "existing-favorite", userId: "buyer", vehicleId: "car" });
+    await favorites.removeFavorite._handler(f.ctx, { vehicleId: "car" });
+    assert.equal(f.rows("favorites").length, 0);
+  }
+});
+
 test("event payment replays and repeated check-ins produce one notification per transition", async () => {
   const f = fixture(); f.as("seller");
   Object.assign(f.rows("events")[0], { date: Date.now() + 14 * 86_400_000, registrationFeeCents: 4900, name: "Market" });
