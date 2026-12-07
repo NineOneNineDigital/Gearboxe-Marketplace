@@ -17,6 +17,7 @@ const requestFields = {
   yearMin: v.optional(v.number()), yearMax: v.optional(v.number()), maxMileage: v.optional(v.number()),
   transmission: v.optional(v.string()), details: v.optional(v.string()),
 };
+const createRequestFields = { ...requestFields, radiusMiles: v.optional(v.union(v.number(), v.null())) };
 
 function validated(input: { title: string; maxBudget: number; zip: string; area: string; radiusMiles?: number; make?: string; model?: string; yearMin?: number; yearMax?: number; maxMileage?: number; transmission?: string; details?: string }) {
   if (!/^\d{5}$/.test(input.zip)) throw new Error("Enter a five-digit ZIP code.");
@@ -59,7 +60,7 @@ export const mine = query({
 });
 
 export const create = action({
-  args: requestFields,
+  args: createRequestFields,
   handler: async (ctx, args): Promise<Id<"wantedRequests">> => {
     if (!await ctx.auth.getUserIdentity()) throw new Error("Authentication required");
     const area = await wantedAreaForZip(args.zip);
@@ -68,11 +69,12 @@ export const create = action({
 });
 
 export const createResolved = internalMutation({
-  args: { ...requestFields, area: v.string() },
+  args: { ...createRequestFields, area: v.string() },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx);
     if (!user.emailVerified) throw new Error("Verify your email before posting a wanted request.");
-    const values = validated(args);
+    // Omission uses the local default; null is the explicit Nationwide choice.
+    const values = validated({ ...args, radiusMiles: args.radiusMiles === undefined ? 50 : args.radiusMiles ?? undefined });
     await consumeRateLimit(ctx, user._id, "wantedCreation");
     const now = Date.now();
     const expiresAt = wantedExpiry(now);
@@ -136,8 +138,13 @@ export const remove = mutation({
   args: { id: v.id("wantedRequests") },
   handler: async (ctx, { id }) => {
     await owned(ctx, id);
-    // Soft delete preserves a stable request reference for future participant snapshots.
-    await ctx.db.patch(id, { status: "deleted", deletedAt: Date.now(), updatedAt: Date.now() });
+    // Keep the reference for reports and existing conversations; their private
+    // snapshots already hold the original request context for participants.
+    const now = Date.now();
+    await ctx.db.patch(id, { status: "deleted", deletedAt: now, updatedAt: now,
+      title: "", maxBudget: 0, zip: "", area: "", radiusMiles: undefined,
+      make: undefined, model: undefined, yearMin: undefined, yearMax: undefined,
+      maxMileage: undefined, transmission: undefined, details: undefined });
   },
 });
 

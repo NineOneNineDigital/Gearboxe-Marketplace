@@ -15,6 +15,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 
 const wanted = await import("../convex/wanted.ts");
+const wantedConversations = await import("../convex/wantedConversations.ts");
 const policy = await import("../convex/lib/wantedPolicy.ts");
 const { wantedAreaForZip } = await import("../lib/wanted-location.ts");
 const request = { title: "Family SUV", maxBudget: 28000, zip: "27601", radiusMiles: 50, make: "Honda", model: "Pilot" };
@@ -28,7 +29,7 @@ function fixture() {
     { _id: "other", externalId: "clerk-other", emailVerified: true, role: "user", email: "other@example.com" },
     { _id: "unverified", externalId: "clerk-unverified", emailVerified: false, role: "user", email: "unverified@example.com" },
     { _id: "admin", externalId: "clerk-admin", emailVerified: true, role: "admin", email: "admin@example.com" },
-  ], wantedRequests: [], trustRateLimits: [], notifications: [], emailOutbox: [], trustReports: [], adminAuditLog: [] };
+  ], wantedRequests: [], wantedConversations: [], wantedMessages: [], trustRateLimits: [], notifications: [], emailOutbox: [], trustReports: [], adminAuditLog: [] };
   const clone = structuredClone;
   const get = async id => clone(Object.values(tables).flat().find(row => row._id === id) ?? null);
   const query = table => {
@@ -44,6 +45,7 @@ function fixture() {
       order(value) { desc = value === "desc"; return q; },
       collect: async () => { const rows = (tables[table] ?? []).filter(row => tests.every(fn => fn(row))); return clone(desc ? rows.reverse() : rows); },
       unique: async () => { const rows = await q.collect(); assert.ok(rows.length <= 1); return rows[0] ?? null; },
+      first: async () => (await q.collect())[0] ?? null,
       take: async count => (await q.collect()).slice(0, count),
       paginate: async ({ numItems, cursor }) => { const rows = await q.collect(); const start = Number(cursor ?? 0), end = start + numItems; return { page: rows.slice(start, end), isDone: end >= rows.length, continueCursor: String(end) }; },
     };
@@ -84,6 +86,21 @@ test("anonymous browsing excludes ZIP, owner identity, and expired or closed req
   f.rows("wantedRequests")[0].expiresAt = Date.now() + 1000;
   f.rows("wantedRequests")[0].status = "closed";
   assert.deepEqual((await wanted.browse._handler(f.ctx, { paginationOpts: { numItems: 24, cursor: null } })).page, []);
+});
+
+test("creation defaults omitted radius to 50 miles and accepts explicit Nationwide", async () => {
+  const f = fixture();
+  const withoutRadius = { ...request };
+  delete withoutRadius.radiusMiles;
+  const localId = await f.mutate(wanted.create, withoutRadius);
+  const nationwideId = await f.mutate(wanted.create, { ...withoutRadius, radiusMiles: null });
+  const explicitId = await f.mutate(wanted.create, { ...withoutRadius, radiusMiles: 100 });
+  assert.equal(f.rows("wantedRequests").find(row => row._id === localId).radiusMiles, 50);
+  assert.equal(f.rows("wantedRequests").find(row => row._id === nationwideId).radiusMiles, undefined);
+  assert.equal(f.rows("wantedRequests").find(row => row._id === explicitId).radiusMiles, 100);
+  const board = (await wanted.browse._handler(f.ctx, { paginationOpts: { numItems: 24, cursor: null } })).page;
+  assert.equal(board.find(row => row._id === localId).radiusMiles, 50);
+  assert.equal(board.find(row => row._id === nationwideId).radiusMiles, undefined);
 });
 
 test("verified buyer can create five per day; rejected attempts and renewals do not consume quota", async () => {
@@ -180,6 +197,40 @@ test("expired and closed requests remain private Past until deleted; renewal sta
   await f.mutate(wanted.remove, { id });
   assert.equal((await wanted.mine._handler(f.ctx, {})).past.length, 0);
   assert.equal(f.rows("wantedRequests")[0].status, "deleted");
+});
+
+test("buyer removal clears source request fields while the seller keeps private original context", async () => {
+  const f = fixture();
+  const id = await f.mutate(wanted.create, { ...request, yearMin: 2018, details: "Needs third row" });
+  const source = f.rows("wantedRequests")[0];
+  const original = { title: source.title, maxBudget: source.maxBudget, area: source.area,
+    radiusMiles: source.radiusMiles, make: source.make, model: source.model,
+    yearMin: source.yearMin, details: source.details };
+  await f.ctx.db.insert("wantedConversations", { requestId: id, buyerId: "buyer", sellerId: "other",
+    requestSnapshot: original, sellerVehicle: { year: 2021, make: "Honda", model: "Pilot", askingPrice: 27000, mileage: 30000, city: "Raleigh", state: "NC" },
+    lastMessageAt: Date.now(), createdAt: Date.now() });
+  f.as("other");
+  await assert.rejects(f.mutate(wanted.remove, { id }), /unavailable/);
+  f.as("buyer");
+  await f.mutate(wanted.remove, { id });
+  const row = f.rows("wantedRequests")[0];
+  assert.equal(row.status, "deleted");
+  assert.equal(row._id, id);
+  assert.equal(row.userId, "buyer");
+  assert.ok(row.deletedAt);
+  assert.equal(row.title, "");
+  assert.equal(row.maxBudget, 0);
+  assert.equal(row.zip, "");
+  assert.equal(row.area, "");
+  for (const field of ["radiusMiles", "make", "model", "yearMin", "yearMax", "maxMileage", "transmission", "details"])
+    assert.equal(row[field], undefined);
+  assert.deepEqual((await wanted.mine._handler(f.ctx, {})).past, []);
+  f.as("other");
+  const threads = await wantedConversations.listMine._handler(f.ctx, {});
+  assert.equal(threads.length, 1);
+  assert.deepEqual(threads[0].requestSnapshot, original);
+  f.as("unverified");
+  assert.deepEqual(await wantedConversations.listMine._handler(f.ctx, {}), []);
 });
 
 test("reminders send email and in-app once per expiry cycle and ignore renewed or closed rows", async () => {

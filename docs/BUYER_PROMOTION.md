@@ -65,6 +65,15 @@ fixed in the browser test, and the shared development inventory was not used
 to claim any particular national coverage. Repeat the flow on the protected
 hosted candidate and production release before promoting a public URL.
 
+December 7 local follow-up: the homepage hero now accepts a ZIP, validates it
+before navigation, and starts a 50-mile inventory search. Leaving ZIP blank
+opens nationwide inventory. The public Chrome discovery suite passed 5/5 at
+the loopback development app, including an invalid ZIP and the mobile homepage
+journey. Social and search metadata now describe U.S. browsing without implying
+that nearby supply is guaranteed. These changes are on a draft branch, not a
+reviewed hosted or production release; campaign attribution and approval remain
+open below.
+
 ## Controlled schedule and pause
 
 - **Before launch:** Founder approves owners, copy, assets, community rules,
