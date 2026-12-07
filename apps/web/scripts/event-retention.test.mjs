@@ -101,6 +101,24 @@ test("pending refunds, safety references and scoped holds protect attendance", a
   }
 });
 
+test("an event-wide safety case retains related operational records until its own purge", async t => {
+  t.mock.method(Date, "now", () => now);
+  const f = fixture();
+  f.tables.eventIncidents.push({ _id: "case", eventId: "event", status: "open" });
+  f.tables.eventCheckinRequests.push({ _id: "checkin", eventId: "event", registrationId: "registration" });
+  f.tables.eventStaff.push({ _id: "staff", eventId: "event" });
+  f.tables.eventWaitlist.push({ _id: "waiting", eventId: "event" });
+  for (const phase of ["checkins", "waitlist", "staff", "registrations", "reservations"]) await f.run(phase);
+  for (const table of ["eventCheckinRequests", "eventWaitlist", "eventStaff", "registrations", "eventReservations"]) {
+    assert.equal(f.tables[table].length, 1, `${table} survives the safety case`);
+  }
+  f.tables.eventIncidents = [];
+  for (const phase of ["checkins", "waitlist", "staff", "registrations"]) await f.run(phase);
+  for (const table of ["eventCheckinRequests", "eventWaitlist", "eventStaff", "registrations"]) {
+    assert.equal(f.tables[table].length, 0, `${table} expires after case removal`);
+  }
+});
+
 test("missing event-end evidence retains historical attendance", async t => {
   t.mock.method(Date, "now", () => now);
   const f = fixture(); delete f.tables.events[0].endsAt; await f.run("registrations");
@@ -130,6 +148,18 @@ test("unconfigured financial year, unknown settlement, reconciliation and holds 
   await fiscal(async () => {
     const f = fixture(); await f.run("registrations"); await f.run("payments"); assert.equal(f.tables.eventPayments.length, 1);
   }, "", "");
+});
+
+test("a missing payment reservation retains the financial record for reconciliation", async t => {
+  t.mock.method(Date, "now", () => now);
+  await fiscal(async () => {
+    const f = fixture();
+    f.tables.registrations = [];
+    f.tables.eventReservations = [];
+    f.tables.eventPayments[0].registrationId = undefined;
+    await f.run("payments");
+    assert.equal(f.tables.eventPayments.length, 1);
+  });
 });
 
 test("a more recent sibling payment keeps the group until all clocks expire", async t => {

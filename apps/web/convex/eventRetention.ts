@@ -12,7 +12,12 @@ const phaseValidator = v.union(...phases.map(phase => v.literal(phase)));
 async function eventDue(ctx: MutationCtx, eventId: Id<"events">, now: number) {
   const event = await ctx.db.get(eventId);
   const deadline = eventRetentionDeadline(event);
-  return deadline !== null && deadline <= now && !await isRecordHeld(ctx, "events", eventId);
+  if (deadline === null || deadline > now || await isRecordHeld(ctx, "events", eventId)) return false;
+  // An incident without a registration can depend on the event-wide attendance record.
+  // Keep that context until the incident completes its own safety retention clock.
+  return !await ctx.db.query("eventIncidents")
+    .withIndex("by_event_registration", q => q.eq("eventId", eventId).eq("registrationId", undefined))
+    .first();
 }
 
 async function registrationProtected(ctx: MutationCtx, id: Id<"registrations">) {
@@ -53,11 +58,12 @@ async function clearPayment(ctx: MutationCtx, row: Doc<"eventPayments">, now: nu
   // Admission data must be processed first; its safety/hold checks are stronger.
   if (row.registrationId && await ctx.db.get(row.registrationId)) return;
   const reservation = await ctx.db.get(row.reservationId);
-  if (reservation && (reservation.eventId !== row.eventId || reservation.userId !== row.userId ||
+  if (!reservation) return; // Missing financial linkage needs operator reconciliation.
+  if (reservation.eventId !== row.eventId || reservation.userId !== row.userId ||
       reservation.vehicleId !== row.vehicleId || reservation.lastError || await isRecordHeld(ctx, "eventReservations", reservation._id) ||
       !["paid", "refunded", "expired", "cancelled"].includes(reservation.status) ||
-      reservation.registrationId && await ctx.db.get(reservation.registrationId))) return;
-  if (reservation && await ctx.db.query("eventWaitlist").withIndex("by_reservation", q => q.eq("reservationId", reservation._id)).first()) return;
+      reservation.registrationId && await ctx.db.get(reservation.registrationId)) return;
+  if (await ctx.db.query("eventWaitlist").withIndex("by_reservation", q => q.eq("reservationId", reservation._id)).first()) return;
   const siblings = await ctx.db.query("eventPayments").withIndex("by_reservation", q => q.eq("reservationId", row.reservationId)).take(21);
   if (siblings.length > 20) return;
   const fiscalEnd = fiscalYearEndFromEnvironment({
@@ -74,7 +80,7 @@ async function clearPayment(ctx: MutationCtx, row: Doc<"eventPayments">, now: nu
   // A shared reservation can replay any of its provider callbacks. Retain the
   // complete group until every payment is due, then remove it atomically.
   for (const sibling of siblings) await ctx.db.delete(sibling._id);
-  if (reservation) await ctx.db.delete(reservation._id);
+  await ctx.db.delete(reservation._id);
 }
 
 async function clearReservation(ctx: MutationCtx, row: Doc<"eventReservations">) {
