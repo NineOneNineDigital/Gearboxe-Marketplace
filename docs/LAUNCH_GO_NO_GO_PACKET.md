@@ -17,14 +17,17 @@ date have not been selected.
 
 ## Local verification already recorded
 
-The [retention test log](BROWSER_TEST_PLAN.md) reports passing root lint and
-typecheck, 394 web tests, six design-token tests, and both production builds
-after a network-enabled Google Fonts fetch. An independent review found and
-resolved large safety-case read limits. Draft [PR #18](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/18)
-includes the restore audit and direct policy-consent guard fixes in ownership
-evidence and conversation recency. Check its latest GitHub CI before review or
-merge. Local checks validate code, not a
-deployed retention job, active policy gate, or production release.
+The [retention test log](BROWSER_TEST_PLAN.md) records local verification.
+Draft [PR #18](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/18)
+now includes the current `dev` changes at merge commit `dc13b517`, the restore
+audit, direct policy-consent guards, and retention fixes for expired unpaid
+event reservations and resolved payment errors. The [GitHub CI
+run](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/47970980475)
+passed lint, types, 427 web tests, six design-token tests, and both application
+builds. The branch Vercel check fails under the existing shared-development
+guard, which deploys only from `dev`. This draft branch has not deployed; local
+and CI checks do not establish a running retention job, active policy gate, or
+production release.
 
 The December 7 local restore audit adds bounded enumeration, explicit Clerk
 instance verification, and fail-closed missing-account checks. Web lint,
