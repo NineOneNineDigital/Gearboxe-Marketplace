@@ -200,6 +200,26 @@ test environment is provisioned.
 
 ## Full-journey isolation and prerequisites
 
+Local development can now point the web app at a disposable Convex backend on
+loopback HTTP, using its paired `NEXT_PUBLIC_CONVEX_URL` and
+`NEXT_PUBLIC_CONVEX_SITE_URL` on the same host. This is accepted only with
+`MARKETPLACE_ENV=development` outside Vercel; Preview, staging, production and
+hosted builds still require HTTPS. The current authenticated Playwright fixtures
+are intentionally guarded for the shared development Convex cloud deployment.
+They need a separate tagged local-backend fixture setup before this becomes an
+isolated authenticated or CI gate.
+
+On December 7, 2026, a disposable local Convex backend and local Next server
+using the existing development Clerk instance passed the public Chrome suite
+7/7: seller entry, ZIP/nationwide navigation, empty-result expansion, wanted
+board, and desktop/mobile password-recovery links. A first attempt with a
+nonfunctional Clerk build key failed with Clerk `host_invalid`; the passing
+run used the existing development `pk_test_`/`sk_test_` keys without copying
+them into the checkout or printing them. No accounts or records were created.
+The local backend and browser artifacts were removed. This proves public
+browser wiring only, not Clerk authentication, listing uploads, moderation,
+messaging, offers, or a CI gate.
+
 - Before running this full journey, provide verified multi-origin upload support
   and isolated test-data ownership on the chosen shared development resources,
   or provision separate staging Convex and Clerk resources. Record the frontend,

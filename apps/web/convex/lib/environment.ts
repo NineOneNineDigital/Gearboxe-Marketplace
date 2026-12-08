@@ -59,8 +59,11 @@ export function validateEnvironment(env: Environment, profile: Profile) {
   if (profile !== "convex") {
     const clerkModes = mode === "production" ? ["live"] : mode === "staging" ? ["test", "live"] : ["test"];
     key("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", clerkModes.map((m) => `pk_${m}_`));
-    origin("NEXT_PUBLIC_CONVEX_URL");
-    origin("NEXT_PUBLIC_CONVEX_SITE_URL");
+    // A disposable local Convex backend lets authenticated browser tests avoid
+    // writing to shared development data. Hosted builds must still use HTTPS.
+    const localConvex = mode === "development" && !env.VERCEL;
+    origin("NEXT_PUBLIC_CONVEX_URL", localConvex);
+    origin("NEXT_PUBLIC_CONVEX_SITE_URL", localConvex);
     origin("NEXT_PUBLIC_APP_URL", true);
     try {
       const cloud = new URL(env.NEXT_PUBLIC_CONVEX_URL || "");
@@ -68,6 +71,10 @@ export function validateEnvironment(env: Environment, profile: Profile) {
       if (cloud.hostname.endsWith(".convex.cloud") &&
           site.hostname !== cloud.hostname.replace(/\.convex\.cloud$/, ".convex.site")) {
         errors.push("NEXT_PUBLIC_CONVEX_SITE_URL must match NEXT_PUBLIC_CONVEX_URL");
+      }
+      if ((cloud.protocol === "http:" || site.protocol === "http:") &&
+          (cloud.protocol !== "http:" || site.protocol !== "http:" || site.hostname !== cloud.hostname)) {
+        errors.push("Local Convex site URL must use the same loopback host and HTTP protocol");
       }
     } catch {
       // Invalid/missing URLs are already reported by the origin checks above.

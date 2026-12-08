@@ -42,6 +42,31 @@ test("CI fixture mode cannot start a server or hosted build", () => {
   assert.throws(() => validateEnvironment(env, "web-runtime"), /CI fixtures/);
   assert.throws(() => validateEnvironment({ ...env, VERCEL: "1" }, "web-build"), /CI fixtures/);
 });
+test("only local development accepts a paired loopback Convex backend", () => {
+  const local = {
+    ...valid,
+    MARKETPLACE_ENV: "development",
+    NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED: "false",
+    NEXT_PUBLIC_CONVEX_URL: "http://127.0.0.1:3210",
+    NEXT_PUBLIC_CONVEX_SITE_URL: "http://127.0.0.1:3211",
+    NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000",
+    STRIPE_SECRET_KEY: undefined,
+    STRIPE_WEBHOOK_SECRET: undefined,
+    EVENT_REGISTRATION_PRICE_CENTS: undefined,
+  };
+  assert.equal(validateEnvironment(local, "web-runtime").mode, "development");
+  assert.equal(validateEnvironment(local, "web-build").mode, "development");
+  for (const override of [
+    { MARKETPLACE_ENV: "preview" },
+    { MARKETPLACE_ENV: "staging" },
+    { MARKETPLACE_ENV: "production" },
+    { VERCEL: "1" },
+    { NEXT_PUBLIC_CONVEX_SITE_URL: "http://localhost:3211" },
+    { NEXT_PUBLIC_CONVEX_SITE_URL: "https://local-test.example.com" },
+    { NEXT_PUBLIC_CONVEX_URL: "https://staging-example.convex.cloud" },
+    { NEXT_PUBLIC_CONVEX_URL: "http://127.0.0.1:3210/path" },
+  ]) assert.throws(() => validateEnvironment({ ...local, ...override }, "web-runtime"));
+});
 test("invalid origins, mismatched Convex targets, and noninteger fees fail", () => {
   for (const override of [
     { NEXT_PUBLIC_APP_URL: "http://staging.example.com" },
