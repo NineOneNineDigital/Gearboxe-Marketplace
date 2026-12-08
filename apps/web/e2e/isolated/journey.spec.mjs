@@ -369,7 +369,7 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
   const shareListing = page.getByLabel("Share one of your approved listings");
   await expect(shareListing).toBeVisible();
   await shareListing.selectOption(id);
-  const sharedUrl = `http://localhost:3105/vehicles/${id}`;
+  const sharedUrl = new URL(`/vehicles/${id}`, process.env.E2E_BASE_URL).href;
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(sharedUrl);
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByText(sharedUrl)).toBeVisible();
