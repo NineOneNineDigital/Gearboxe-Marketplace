@@ -804,6 +804,15 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
       await expect(soldPage.getByRole("link", { name: "Message seller" })).toHaveCount(0);
       await expect(soldPage.getByText("2020 Honda Civic")).toBeVisible();
       await expect(soldPage.getByText("Raleigh, NC")).toBeVisible();
+      await expect(soldPage).toHaveTitle("2020 Honda Civic has sold | Gearboxe");
+      await expect(soldPage.locator('head meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      await expect(soldPage.locator('head meta[property="og:image"], head meta[name="twitter:image"]')).toHaveCount(0);
+      await expect(soldPage.locator('script[type="application/ld+json"]')).toHaveCount(0);
+      const soldMetadata = await soldPage.locator("head").evaluate(head =>
+        [...head.querySelectorAll("title, meta")].map(node =>
+          `${node.textContent ?? ""} ${node.getAttribute("content") ?? ""}`).join("\n"));
+      assert.ok(!soldMetadata.includes(title) && !soldMetadata.includes(vin) && !soldMetadata.includes("$18,000"),
+        "Sold metadata must not expose the former listing title, VIN, or asking price");
       const similarLink = soldPage.getByRole("link", { name: "Browse similar cars" });
       await expect(similarLink).toBeVisible();
       await soldPage.setViewportSize({ width: 390, height: 844 });
@@ -819,6 +828,15 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
       await expect(soldPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
       await expect(soldPage.getByText("This car has sold")).toHaveCount(0);
       await expect(soldPage.getByText("2020 Honda Civic")).toHaveCount(0);
+      await expect(soldPage).toHaveTitle("Vehicle listing | Gearboxe");
+      await expect(soldPage.locator('head meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      await expect(soldPage.locator('script[type="application/ld+json"]')).toHaveCount(0);
+      const unavailableMetadata = await soldPage.locator("head").evaluate(head =>
+        [...head.querySelectorAll("title, meta")].map(node =>
+          `${node.textContent ?? ""} ${node.getAttribute("content") ?? ""}`).join("\n"));
+      assert.ok(!unavailableMetadata.includes("2020 Honda Civic") && !unavailableMetadata.includes(title) &&
+        !unavailableMetadata.includes(vin) && !unavailableMetadata.includes("$18,000"),
+        "Unavailable metadata must not retain the Sold summary or former listing details");
       checkpoint("deleted seller revokes public sold summary");
       await buyerPage.goto(threadPath, { waitUntil: "domcontentloaded" });
       await expect(buyerPage.getByRole("heading", { name: "Conversation with Deleted account" })).toBeVisible();
