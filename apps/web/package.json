@@ -10,6 +10,8 @@
     "build:deploy": "node scripts/deploy.mjs",
     "test": "node --experimental-strip-types --test scripts/*.test.mjs",
     "test:e2e:public": "playwright test --config=playwright.public.config.mjs",
+    "test:e2e:isolated:prepare": "node scripts/prepare-isolated-users.mjs",
+    "test:e2e:isolated:account": "playwright test --config=playwright.isolated.config.mjs",
     "test:e2e:authenticated": "playwright test e2e/authenticated/pending.spec.mjs --config=playwright.authenticated.config.mjs",
     "test:e2e:active": "playwright test e2e/authenticated/active.spec.mjs --config=playwright.authenticated.config.mjs",
     "test:e2e:share": "playwright test e2e/authenticated/share.spec.mjs --config=playwright.authenticated.config.mjs",

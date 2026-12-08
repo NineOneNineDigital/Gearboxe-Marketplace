@@ -228,6 +228,34 @@ local Convex returned that account's matching row; the temporary session was
 revoked. This proves the Clerk-to-local-Convex authentication bridge, but not
 browser sign-in, webhook user provisioning, or the full marketplace journey.
 
+The next isolated slice now has a guarded fixture importer and browser runner.
+Start a **fresh** disposable local Convex backend with `convex dev
+--dev-deployment local`, configure its `CLERK_JWT_ISSUER_DOMAIN` to the existing
+development Clerk issuer, and wait for functions to become ready. Supply only
+the development `sk_test_`/`pk_test_` keys through a private runner or secret
+store, plus the tagged fixture manifest and mode-0600 credential file. Run
+`pnpm --filter @gearboxe/web test:e2e:isolated:prepare` with
+`MARKETPLACE_ENV=development` and `E2E_ISOLATED_BACKEND=1` to validate the
+Clerk fixture tags and import user rows into the empty local backend. The
+importer refuses a populated users table and never selects a cloud deployment.
+Then run `test:e2e:isolated:account` with those variables and
+`E2E_TARGET_KIND=local`, `E2E_BASE_URL=http://localhost:3105`,
+`E2E_CONVEX_URL=http://127.0.0.1:3210`,
+`E2E_CONVEX_SITE_URL=http://127.0.0.1:3211`, and
+`E2E_BROWSER_CHANNEL=chrome` when bundled Chromium is unavailable. Playwright
+starts its own local web server, checks that the tagged seller can sign in and
+reach the local account page, and keeps failure artifacts private. Stop and
+delete the disposable backend after the run; never import fixtures into shared
+development or production. These commands are not yet a CI gate or a seller
+listing journey.
+
+On December 7, 2026, the tagged seller import and isolated Chrome account
+check passed 1/1 against a fresh disposable local backend. The browser covered
+the protected-route redirect, seller sign-in, account page, listing entry link,
+and sign-out. A second import attempt correctly refused a populated users
+table. The backend was stopped and its disposable state removed. This run did
+not create or publish a vehicle or exercise Clerk webhook delivery.
+
 - Before running this full journey, provide verified multi-origin upload support
   and isolated test-data ownership on the chosen shared development resources,
   or provision separate staging Convex and Clerk resources. Record the frontend,
