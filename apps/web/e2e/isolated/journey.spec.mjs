@@ -40,10 +40,6 @@ async function signInMarketplace(page, account) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/myAccount(?:\?|$)/);
 }
-function checkpoint(label) {
-  test.info().annotations.push({ type: "safe-checkpoint", description: label });
-}
-
 async function withFixtureRole(role, operation) {
   return withFixtureToken(role, async jwt => {
     const client = new ConvexHttpClient(process.env.E2E_CONVEX_URL);
@@ -144,6 +140,10 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
   }
   // This ordered journey includes a second browser-side moderation round trip.
   test.setTimeout(540_000);
+  const startedAt = Date.now();
+  const checkpoint = label => test.info().annotations.push({
+    type: "safe-checkpoint", description: `${label} (+${Date.now() - startedAt}ms)`,
+  });
   const suffix = randomUUID().replaceAll("-", "").slice(0, 11).toUpperCase();
   const title = `TEST ONLY Isolated Draft ${manifest.runId} ${suffix}`;
   const vin = `1GTEST${suffix}`;
