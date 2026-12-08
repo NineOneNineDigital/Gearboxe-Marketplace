@@ -220,6 +220,14 @@ The local backend and browser artifacts were removed. This proves public
 browser wiring only, not Clerk authentication, listing uploads, moderation,
 messaging, offers, or a CI gate.
 
+A separate disposable local Convex deployment then used the actual development
+Clerk JWT issuer. A tagged, previously approved development test account was
+checked in Clerk, seeded as an ordinary user only in that local database, and
+given a temporary Clerk session. An authenticated `users:current` query against
+local Convex returned that account's matching row; the temporary session was
+revoked. This proves the Clerk-to-local-Convex authentication bridge, but not
+browser sign-in, webhook user provisioning, or the full marketplace journey.
+
 - Before running this full journey, provide verified multi-origin upload support
   and isolated test-data ownership on the chosen shared development resources,
   or provision separate staging Convex and Clerk resources. Record the frontend,
