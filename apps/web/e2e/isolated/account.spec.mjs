@@ -13,6 +13,7 @@ if (manifest.environment !== "development" || !/^[a-f0-9]{24}$/.test(manifest.ru
 test("tagged seller signs in to an isolated local account", async ({ page }) => {
   await page.goto("/myAccount");
   await expect(page).toHaveURL(/\/sign-in(?:\?|$)/);
+  test.info().annotations.push({ type: "safe-checkpoint", description: "protected account redirected to sign-in" });
   // Clerk may route the protected URL through its hosted sign-in surface.
   // Exercise the marketplace's own sign-in form for the authenticated path.
   await page.goto("/sign-in");
@@ -23,7 +24,9 @@ test("tagged seller signs in to an isolated local account", async ({ page }) => 
   await expect(page).toHaveURL(/\/myAccount(?:\?|$)/);
   await expect(page.getByRole("heading", { name: "Your details" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "List a vehicle" }).first()).toBeVisible();
+  test.info().annotations.push({ type: "safe-checkpoint", description: "seller account and listing entry visible" });
   await page.getByRole("button", { name: /Open account menu for/ }).first().click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page).toHaveURL(url => url.origin === process.env.E2E_BASE_URL && url.pathname === "/");
+  test.info().annotations.push({ type: "safe-checkpoint", description: "seller signed out" });
 });

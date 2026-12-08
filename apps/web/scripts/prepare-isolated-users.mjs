@@ -50,7 +50,8 @@ for (const fixture of manifest.users) {
       account.privateMetadata?.fixtureRole !== fixture.role ||
       account.privateMetadata?.runId !== (fixture.fixtureRunId || manifest.runId) ||
       account.primaryEmailAddress?.emailAddress !== fixture.email ||
-      account.primaryEmailAddress?.verification?.status !== "verified") {
+      account.primaryEmailAddress?.verification?.status !== "verified" ||
+      (fixture.role === "buyer-a" && account.primaryPhoneNumber)) {
     throw new Error("Development Clerk fixture tag or verified email mismatch");
   }
   rows.push({

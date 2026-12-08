@@ -34,6 +34,7 @@ if (!credentialsPath || statSync(credentialsPath).mode & 0o077) {
 if (process.env.E2E_BROWSER_CHANNEL && process.env.E2E_BROWSER_CHANNEL !== "chrome") {
   throw new Error("E2E_BROWSER_CHANNEL may only be chrome when overriding bundled Chromium");
 }
+const safeReportDir = process.env.E2E_SAFE_REPORT_DIR || mkdtempSync(join(tmpdir(), "gearboxe-safe-e2e-report-"));
 
 export default defineConfig({
   testDir: "./e2e/isolated",
@@ -42,9 +43,10 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: true,
-  reporter: "line",
+  reporter: [["line"], [fileURLToPath(new URL("./e2e/isolated/safe-reporter.mjs", import.meta.url)),
+    { outputDir: safeReportDir }]],
   outputDir: mkdtempSync(join(tmpdir(), "gearboxe-isolated-e2e-")),
-  webServer: {
+  webServer: [{
     command: `pnpm exec next dev -p ${frontend.port} -H localhost`,
     cwd: fileURLToPath(new URL(".", import.meta.url)),
     url: target.baseURL,
@@ -58,7 +60,19 @@ export default defineConfig({
       NEXT_PUBLIC_APP_URL: target.baseURL,
       NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED: "false",
     },
-  },
+  }, {
+    command: "pnpm exec next dev -p 3002 -H localhost",
+    cwd: fileURLToPath(new URL("../admin/", import.meta.url)),
+    url: "http://localhost:3002/sign-in",
+    timeout: 120_000,
+    reuseExistingServer: false,
+    env: {
+      ...process.env,
+      NEXT_PUBLIC_CONVEX_URL: convex.origin,
+      NEXT_PUBLIC_CONVEX_SITE_URL: site.origin,
+      NEXT_PUBLIC_APP_URL: target.baseURL,
+    },
+  }],
   use: {
     baseURL: target.baseURL,
     browserName: "chromium",

@@ -204,10 +204,9 @@ Local development can now point the web app at a disposable Convex backend on
 loopback HTTP, using its paired `NEXT_PUBLIC_CONVEX_URL` and
 `NEXT_PUBLIC_CONVEX_SITE_URL` on the same host. This is accepted only with
 `MARKETPLACE_ENV=development` outside Vercel; Preview, staging, production and
-hosted builds still require HTTPS. The current authenticated Playwright fixtures
-are intentionally guarded for the shared development Convex cloud deployment.
-They need a separate tagged local-backend fixture setup before this becomes an
-isolated authenticated or CI gate.
+hosted builds still require HTTPS. The older authenticated Playwright fixtures
+are guarded for the shared development Convex cloud deployment. The isolated
+suite below uses its own tagged local-backend fixture import.
 
 On December 7, 2026, a disposable local Convex backend and local Next server
 using the existing development Clerk instance passed the public Chrome suite
@@ -228,26 +227,35 @@ local Convex returned that account's matching row; the temporary session was
 revoked. This proves the Clerk-to-local-Convex authentication bridge, but not
 browser sign-in, webhook user provisioning, or the full marketplace journey.
 
-The next isolated slice now has a guarded fixture importer and browser runner.
+The isolated suite has a guarded fixture importer and browser runner.
 Start a **fresh** disposable local Convex backend with `convex dev
 --dev-deployment local`, configure its `CLERK_JWT_ISSUER_DOMAIN` to the existing
-development Clerk issuer, and wait for functions to become ready. Supply only
+development Clerk issuer and `APP_URL=http://localhost:3105`, and wait for
+functions to become ready. Supply only
 the development `sk_test_`/`pk_test_` keys through a private runner or secret
-store, plus the tagged fixture manifest and mode-0600 credential file. Run
+store, plus a tagged five-role fixture manifest (`seller`, `moderator`,
+`buyer-a`, `buyer-b`, `unrelated`) and mode-0600 credential file. The buyer-a
+fixture must have verified email and no phone. Run
 `pnpm --filter @gearboxe/web test:e2e:isolated:prepare` with
 `MARKETPLACE_ENV=development` and `E2E_ISOLATED_BACKEND=1` to validate the
 Clerk fixture tags and import user rows into the empty local backend. The
 importer refuses a populated users table and never selects a cloud deployment.
-Then run `test:e2e:isolated:account` with those variables and
+Then run `test:e2e:isolated` with those variables and
 `E2E_TARGET_KIND=local`, `E2E_BASE_URL=http://localhost:3105`,
 `E2E_CONVEX_URL=http://127.0.0.1:3210`,
 `E2E_CONVEX_SITE_URL=http://127.0.0.1:3211`, and
 `E2E_BROWSER_CHANNEL=chrome` when bundled Chromium is unavailable. Playwright
-starts its own local web server, checks that the tagged seller can sign in and
-reach the local account page, and keeps failure artifacts private. Stop and
+starts local web and admin servers. The account-only and journey scripts are
+`test:e2e:isolated:account` and `test:e2e:isolated:journey`. The journey
+creates one tagged listing; use a fresh backend per complete run so the real
+seller creation limit does not affect repeated test iterations. Failure
+artifacts stay in a private temporary directory. If `E2E_SAFE_REPORT_DIR` is
+set, failures also write a mode-0600 checkpoint trace with static phase names
+and source locations only. Raw DOM snapshots, credentials and private message
+bodies are excluded from that report; do not upload raw Playwright output.
+Stop and
 delete the disposable backend after the run; never import fixtures into shared
-development or production. These commands are not yet a CI gate or a seller
-listing journey.
+development or production. These commands are not yet a CI gate.
 
 On December 7, 2026, the tagged seller import and isolated Chrome account
 check passed 1/1 against a fresh disposable local backend. The browser covered
@@ -256,9 +264,29 @@ and sign-out. A second import attempt correctly refused a populated users
 table. The backend was stopped and its disposable state removed. This run did
 not create or publish a vehicle or exercise Clerk webhook delivery.
 
-- Before running this full journey, provide verified multi-origin upload support
-  and isolated test-data ownership on the chosen shared development resources,
-  or provision separate staging Convex and Clerk resources. Record the frontend,
+On December 8, 2026, the combined isolated Chrome suite passed 2/2 on a fresh
+disposable local backend. An ordinary verified seller saved a draft, confirmed
+ownership, uploaded five processed synthetic photos labeled front, rear, left
+side, right side and interior, previewed and submitted with no-known-issue
+fields blank. Anonymous browsers could not see Draft or Pending. A seller's
+direct approval mutation was denied. A tagged moderator rejected with a reason,
+the seller resubmitted, and the moderator approved; anonymous browsing then
+showed the listing in public inventory and its full VIN. A verified-email buyer
+without a phone sent a message and the seller replied. The seller received one
+in-app message notice and one email outbox record; a read-only local backend
+check found no private inquiry text in the email body. An unrelated signed-in
+account could not read
+the thread through the page or backend query. The seller marked the listing
+Sold and the public link showed only the safe Sold summary. Synthetic photo
+shapes prove upload and processing wiring, not visual listing quality. The run
+used the browser's approximate location rather than the ZIP lookup. Clerk
+webhook delivery, offer/counteroffer outcomes and a CI
+gate remain to be verified.
+
+- Before running this journey in a hosted environment, provide verified
+  multi-origin upload support and isolated test-data ownership on the chosen
+  shared development resources, or provision separate staging Convex and Clerk
+  resources. Record the frontend,
   backend and Clerk identifiers and the candidate SHA. Never use production
   accounts, tokens, domains, purchase funds, or databases. If separate staging
   Convex is later provisioned, check project identity and
