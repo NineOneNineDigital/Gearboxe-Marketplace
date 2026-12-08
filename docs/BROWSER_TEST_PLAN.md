@@ -103,13 +103,17 @@ and intentionally retained history still require scoped cleanup.
 The founder chose to keep the tagged test moderator as Admin for further
 development signoff; return that account to User during final fixture cleanup.
 
-The Active suite now also prepares a mobile seller-share check for an approved
-tagged listing: it opens the owner-only share dialog, compares the ready-to-post
+The mobile seller-share check is a separate `test:e2e:share` script. It needs
+only one tagged approved Active listing, the seller entry in the development
+manifest, and that seller's password in the private credential file. Before
+sign-in it checks the Clerk seller tag and public listing ownership, status,
+title, and photo. It opens the owner-only share dialog, compares the ready-to-post
 preview with the copied clipboard text, and downloads a PNG card from the
 approved lead photo. It checks the PNG signature and deletes the test download.
-This added check has not run against an Active fixture; the prior tagged
-standard listing is Sold. It does not establish a hosted mobile signoff or
-prove that every pixel of the generated card matches its preview.
+Run it with the same guarded local target and environment variables shown above,
+substituting `test:e2e:share`. This check has not run against an Active fixture;
+the prior tagged standard listing is Sold. It does not establish a hosted mobile
+signoff or prove that every pixel of the generated card matches its preview.
 
 On December 2, the read-only post-Sold Chrome check passed against the tagged
 development fixtures. An anonymous direct Sold URL showed the limited vehicle
