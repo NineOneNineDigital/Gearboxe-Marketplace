@@ -525,6 +525,23 @@ was not a signed Clerk deletion webhook or a browser UI journey. Temporary
 sessions, backend, and fixture artifacts were removed; the visual selection,
 moderation, and page-render path still needs signoff.
 
+Draft PR #36 now extends the ordered isolated browser journey through seller
+selection, caption validation, independent moderator preview/approval, public
+copy, and unselected-photo denial. The disposable backend configuration also
+sets the local admin origin so its private preview can load. On December 8, one
+guarded run passed these new UI steps, including moderator approval and the
+public-copy/private-denial checkpoint, but the overall journey reached its old
+420-second timeout later during buyer-B sign-in. After raising the bounded
+test timeout and checking that the selected public image renders when its URL
+is trusted HTTPS, a fresh local run stopped earlier on an existing rejected
+listing navigation timeout before reaching the new block. The complete updated
+suite has **not** passed. Local Convex public media uses HTTP loopback and the
+product intentionally shows a gallery fallback for that origin; the new test
+checks the copied image bytes there but cannot prove hosted HTTPS rendering.
+All disposable backends, sessions, and test artifacts were cleaned up. Keep
+GBXMRKT-35 and the parent browser gate open until a complete isolated run and
+hosted image UI signoff pass.
+
 **December 8 reserved discovery follow-up:** A fresh disposable local Convex
 backend held three complete synthetic listings with five stored photo records
 each. Anonymous nationwide search returned all three. Raleigh 50-mile search
