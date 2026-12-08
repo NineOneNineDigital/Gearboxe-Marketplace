@@ -489,7 +489,7 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
       await publicPhotoPage.getByRole("button", { name: `Show photo ${publicPhotoCount + 1}` }).click();
       await expect(publicPhotoPage.getByText(publicCaption)).toBeVisible();
       const publicUrl = new URL(addedPhotoUrl);
-      if (publicUrl.protocol === "http:" && publicUrl.origin === process.env.E2E_CONVEX_SITE_URL &&
+      if (publicUrl.protocol === "http:" && publicUrl.origin === process.env.E2E_CONVEX_URL &&
           publicUrl.pathname.startsWith("/api/storage/")) {
         // The disposable backend serves HTTP. The product deliberately renders
         // its unavailable fallback for non-HTTPS public images.
