@@ -506,6 +506,25 @@ opposite transaction order; it is a controlled commit barrier, not a second
 unbarriered network race. Sessions, backend, rows, and temporary fixtures were
 removed. Hosted visual/private UI was not exercised in this run.
 
+**December 8 private-photo moderation follow-up:** A fresh disposable Convex
+backend with tagged buyer, seller, unrelated buyer, and moderator accounts
+passed five grouped GBXMRKT-35 cases. The seller uploaded two synthetic PNGs
+through the private HTTP route; both processed and attached to one reply. The
+buyer fetched them, while unrelated and anonymous readers received 404. Only
+the seller could select a photo, with a required caption. The approved listing
+stayed public without new media while the selection was pending; the buyer
+could not see the pending selection and the moderator queue could. An
+independent moderator approved one photo. The public projection then contained
+its copied media URL and caption, not the unselected photo; public and private
+storage IDs differed, an approval audit row existed, and reselection was
+denied. The unselected private photo remained participant-only. A second
+selection became stale after seller withdrawal and published nothing. After
+Sold, and after a local deleted-account tombstone, the surviving buyer retained
+private photo and entry history while unrelated access stayed denied. This
+was not a signed Clerk deletion webhook or a browser UI journey. Temporary
+sessions, backend, and fixture artifacts were removed; the visual selection,
+moderation, and page-render path still needs signoff.
+
 **December 8 reserved discovery follow-up:** A fresh disposable local Convex
 backend held three complete synthetic listings with five stored photo records
 each. Anonymous nationwide search returned all three. Raleigh 50-mile search
