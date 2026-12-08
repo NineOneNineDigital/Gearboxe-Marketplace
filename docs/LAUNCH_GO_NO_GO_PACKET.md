@@ -19,10 +19,10 @@ date have not been selected.
 
 The [retention test log](BROWSER_TEST_PLAN.md) records local verification.
 Draft [PR #18](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/18)
-now stands at `92ed9cac` and includes the current `dev` changes, the restore
+includes implementation commit `92ed9cac` with the current `dev` changes, the restore
 audit, direct policy-consent guards, synthetic activated-policy entrypoint tests,
 pending trust-review cancellation after deletion, and retention fixes for expired
-unpaid event reservations and resolved payment errors. The [current-head GitHub CI
+unpaid event reservations and resolved payment errors. The [implementation GitHub CI
 run](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/48022982847)
 passed lint, types, 433 web tests, six design-token tests, and both application
 builds. The branch Vercel check fails under the existing shared-development
