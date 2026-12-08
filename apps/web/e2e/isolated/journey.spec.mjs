@@ -440,6 +440,11 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
       makeFunctionReference("messages:getMessagesByConversation"), {
         conversationId: conversation._id, paginationOpts: { cursor: null, numItems: 10 },
       })), /Conversation not found/);
+    assert.equal((await fetch(mediaUrl)).status, 404);
+    const unrelatedPhotoBeforeDeletion = await withFixtureToken("unrelated", jwt => fetch(mediaUrl, {
+      headers: { Authorization: `Bearer ${jwt}` },
+    }));
+    assert.equal(unrelatedPhotoBeforeDeletion.status, 404);
     checkpoint("unrelated conversation access denied");
 
     if (process.env.E2E_ISOLATED_ACTIVE_DELETE === "1") {
@@ -464,6 +469,7 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
         checkpoint("shared direct link and SEO metadata revoked after active seller deletion");
 
         await publicPage.goto(`/vehicles?search=${encodeURIComponent(manifest.runId)}`);
+        await expect(publicPage.getByRole("heading", { name: "No vehicles match that search." })).toBeVisible();
         await expect(publicPage.getByRole("link", { name: `View ${title}` })).toHaveCount(0);
         await expect(publicPage.getByText(title)).toHaveCount(0);
         checkpoint("active listing removed from public search after seller deletion");
