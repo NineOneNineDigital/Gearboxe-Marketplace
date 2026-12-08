@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { disposableLocalDeployment } from "../target-guard.mjs";
@@ -32,7 +34,7 @@ if (manifest.environment !== "development" || !/^[a-f0-9]{24}$/.test(manifest.ru
 }
 
 async function signInMarketplace(page, account) {
-  await page.goto("/sign-in");
+  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
   await page.getByRole("textbox", { name: "Email address" }).fill(account.email);
   await page.getByRole("textbox", { name: "Password" }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -68,7 +70,7 @@ async function withFixtureRole(role, operation) {
   }
 }
 
-function deleteFixtureSellerFromLocalConvex() {
+function localConvexCli(args) {
   const cwd = fileURLToPath(new URL("../..", import.meta.url));
   const local = Object.fromEntries(readFileSync(new URL("../../.env.local", import.meta.url), "utf8")
     .split(/\r?\n/).filter(line => line && !line.startsWith("#") && line.includes("="))
@@ -80,15 +82,49 @@ function deleteFixtureSellerFromLocalConvex() {
       process.env.E2E_CONVEX_URL !== local.NEXT_PUBLIC_CONVEX_URL ||
       process.env.CONVEX_DEPLOY_KEY || process.env.CONVEX_DEPLOYMENT ||
       process.env.CONVEX_SELF_HOSTED_URL || process.env.CONVEX_SELF_HOSTED_ADMIN_KEY) {
-    throw new Error("Seller deletion check requires a disposable local Convex backend");
+    throw new Error("Local Convex test command requires a disposable loopback backend");
+  }
+  if (args.some(arg => ["--prod", "--preview-name", "--deployment-name"].includes(arg))) {
+    throw new Error("Local Convex test command cannot select a hosted deployment");
   }
   const env = { ...process.env };
   for (const key of ["CONVEX_DEPLOY_KEY", "CONVEX_DEPLOYMENT", "CONVEX_SELF_HOSTED_URL",
     "CONVEX_SELF_HOSTED_ADMIN_KEY", "CONVEX_URL", "NEXT_PUBLIC_CONVEX_URL",
     "CLERK_SECRET_KEY", "E2E_CREDENTIALS_FILE"]) delete env[key];
-  const result = spawnSync("pnpm", ["exec", "convex", "run", "users:deleteFromClerk",
-    JSON.stringify({ clerkUserId: seller.clerkUserId })], { cwd, env, encoding: "utf8" });
-  if (result.status !== 0) throw new Error("Could not simulate the tagged seller's deletion locally");
+  const result = spawnSync("pnpm", ["exec", "convex", ...args], { cwd, env, encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`Guarded local Convex ${args[0]} command failed`);
+  return result.stdout.trim();
+}
+
+function expireFixtureListingLocally(id) {
+  const readVehicles = () => JSON.parse(localConvexCli(["data", "vehicles", "--limit", "50", "--format", "jsonArray"]));
+  const rows = readVehicles();
+  assert.equal(rows.length, 1, "Expiry import requires only the tagged listing in disposable local data");
+  assert.equal(rows[0]._id, id);
+  const originalCreatedAt = rows[0]._creationTime;
+  const dueAt = Date.now() - 1_000;
+  const directory = mkdtempSync(join(tmpdir(), "gearboxe-local-expiry-"));
+  const file = join(directory, "vehicles.json");
+  try {
+    writeFileSync(file, JSON.stringify([{ ...rows[0], availabilityDueAt: dueAt }]), { mode: 0o600 });
+    localConvexCli(["import", "--table", "vehicles", "--replace", "--yes", file]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  const imported = readVehicles();
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0]._id, id);
+  assert.equal(imported[0]._creationTime, originalCreatedAt);
+  assert.equal(imported[0].availabilityDueAt, dueAt);
+  localConvexCli(["run", "vehicles:checkAvailability", JSON.stringify({ id, dueAt })]);
+  const expired = readVehicles();
+  assert.equal(expired[0].status, "archived");
+  assert.equal(expired[0].availabilityExpiredAt, dueAt);
+}
+
+function deleteFixtureSellerFromLocalConvex() {
+  localConvexCli(["run", "users:deleteFromClerk",
+    JSON.stringify({ clerkUserId: seller.clerkUserId })]);
 }
 
 test("verified seller submits a five-photo listing while draft and pending remain private", async ({ page, browser }) => {
@@ -292,6 +328,23 @@ test("verified seller submits a five-photo listing while draft and pending remai
     await publicPage.reload();
     await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
     checkpoint("restored listing public after review");
+
+    expireFixtureListingLocally(id);
+    await publicPage.goto(`/vehicles/${id}`);
+    await expect(publicPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+    await expect(publicPage.getByText(title)).toHaveCount(0);
+    await expect(publicPage.getByText(vin)).toHaveCount(0);
+    await expect(publicPage.getByText("expired", { exact: true })).toHaveCount(0);
+    checkpoint("expired listing uses generic public fallback");
+    await withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("vehicles:changeVehicleStatus"), { id, status: "draft" }));
+    await withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("vehicles:changeVehicleStatus"), { id, status: "pending" }));
+    await withFixtureRole("moderator", client => client.mutation(
+      makeFunctionReference("vehicles:approveVehicle"), { id }));
+    await publicPage.reload();
+    await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
+    checkpoint("expired listing reopened through fresh moderation");
   } finally {
     await publicListing.close();
   }

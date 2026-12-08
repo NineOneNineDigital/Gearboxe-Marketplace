@@ -321,9 +321,15 @@ seller withdrew and reopened the same approved listing; the anonymous direct
 link was generic unavailable while withdrawn. A tagged moderator then removed
 the listing for a supported reason, and that link again hid its title, VIN and
 private status. Restoration required moderator review before the buyer and
-offer journey continued to Sold and simulated seller deletion. Expired state
-still needs a controlled-clock browser check; hosted direct/shared-link
-signoff remains open.
+offer journey continued to Sold and simulated seller deletion. A later fresh
+backend run also covered Expired: a guarded local-only single-table import set
+the same listing's availability deadline in the past while preserving its ID,
+then the real availability mutation archived it. The anonymous link was generic
+unavailable with no title, VIN or expiry status. The seller reopened the listing
+as a draft and moderator reapproved it before the buyer/offer path completed.
+The ordered account and full journey checks passed. This is local expiry
+behavior, not hosted scheduler timing; hosted direct/shared-link signoff remains
+open.
 
 The isolated signed-webhook check passed against a separate disposable local
 backend on December 8. It generated a temporary signing secret and sent a
