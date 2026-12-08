@@ -457,9 +457,30 @@ adding a different favorite left the comparison's four members unchanged.
 The signed-out hosted page showed all four expected cars and prices. Revocation
 through the owner mutation removed the table from the already-open page, and
 reload still showed “This comparison is unavailable.” The test account was
-deleted. Mobile comparison layout, live member price/status changes, unavailable
-members, creator deletion, and the owner UI remain separate checks; viewport
-measurement in this multi-tab check did not establish a mobile comparison pass.
+deleted. At that checkpoint, mobile comparison layout, live member price/status
+changes, unavailable members, creator deletion, and the owner UI remained
+separate checks; viewport measurement in this multi-tab check did not establish
+a mobile comparison pass.
+
+**December 8 isolated comparison follow-up:** On draft PR #36 checkout
+`54b65591`, two disposable anonymous local Convex/browser runs used synthetic
+comparison records and existing development Clerk test keys only in the local
+Next process. Signed-out Chrome at 390 × 844 rendered four cars and five table
+headers, showed the current asking price, kept the page inside the viewport
+while the table region scrolled horizontally, and omitted synthetic private
+contact. A fresh signed-out browser reflected a price change from $12,000 to
+$11,950 and Reserved status. Deleting the comparison disabled the same direct
+URL. In a second run, making three members Withdrawn, Sold, or moderation
+removed produced a safe empty view with a three-unavailable notice and no old
+titles, contact, or table. Tombstoning the synthetic comparison owner immediately
+made the direct URL show “This comparison is unavailable” with no table or
+titles. Initial local middleware timeouts were sandbox DNS isolation: the
+development Clerk domain responded after the local Next process received
+network access. Both anonymous backends, services, and fixtures were removed;
+no shared Convex or Clerk account data changed. This closes the rendering child
+[GBXMRKT-42](https://linear.app/mxndev/issue/GBXMRKT-42), but a synthetic
+tombstone does not verify real Clerk deletion webhook delivery or the parent
+comparison launch journey.
 
 Use staging-only authorized test tooling, scoped by the unique run namespace,
 for cleanup. Because published/sold listings, conversations, offers, moderation
