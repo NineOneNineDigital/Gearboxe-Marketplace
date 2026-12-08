@@ -11,12 +11,12 @@ if (manifest.environment !== "development" || !/^[a-f0-9]{24}$/.test(manifest.ru
 }
 
 test("tagged seller signs in to an isolated local account", async ({ page }) => {
-  await page.goto("/myAccount");
+  await page.goto("/myAccount", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/sign-in(?:\?|$)/);
   test.info().annotations.push({ type: "safe-checkpoint", description: "protected account redirected to sign-in" });
   // Clerk may route the protected URL through its hosted sign-in surface.
   // Exercise the marketplace's own sign-in form for the authenticated path.
-  await page.goto("/sign-in");
+  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(url => url.origin === process.env.E2E_BASE_URL && url.pathname === "/sign-in");
   await page.getByRole("textbox", { name: "Email address" }).fill(credentials.seller.email);
   await page.getByRole("textbox", { name: "Password" }).fill(credentials.seller.password);

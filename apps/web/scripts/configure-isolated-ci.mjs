@@ -35,7 +35,7 @@ for (const [name, value] of [
   ["OFFERS_ENABLED", "true"],
 ]) {
   const result = spawnSync("pnpm", ["exec", "convex", "env", "set", name, value],
-    { cwd, env: childEnv, encoding: "utf8" });
+    { cwd, env: childEnv, encoding: "utf8", timeout: 45_000, maxBuffer: 1024 * 1024 });
   if (result.status !== 0) throw new Error(`Could not set ${name} on anonymous local backend`);
 }
 console.log("Configured anonymous local backend for isolated development browser checks");

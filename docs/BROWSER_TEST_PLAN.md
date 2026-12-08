@@ -311,9 +311,12 @@ A fresh-backend rerun then passed the account check and journey in explicit
 order. After the Sold fallback, the test invoked the local-only internal seller
 deletion mutation to simulate a Clerk deletion event. The same anonymous link
 changed to generic unavailable and stopped showing the Sold summary. This
-checks public revocation after a local tombstone; actual signed Clerk delivery
-and hosted deletion still need separate signoff. The disposable backend was
-stopped and removed.
+checks public revocation after a local tombstone. A later fresh-backend run
+also verified the surviving buyer could read the original inquiry and reply
+under “Deleted account” while the message input and Send action were disabled.
+Actual signed Clerk-to-hosted deletion delivery, private photo-request survivor
+history, and hosted deletion still need separate signoff. The disposable
+backends were stopped and removed.
 
 Another fresh-backend run passed the ordered account and full journey checks
 after adding Withdrawn and moderation-removed public link assertions. The
@@ -338,6 +341,11 @@ signature was rejected; valid creation, redelivery, update, deletion and late
 update produced one user row ending in a non-resurrected tombstone. The local
 backend and synthetic secret were deleted afterward. This checks signature and
 handler wiring; actual Clerk-to-hosted delivery remains open.
+
+After independent review, sign-in navigations wait for the usable document
+instead of a full page load, and all guarded local Convex CLI calls and webhook
+HTTP requests have finite timeouts. A fresh local run passed the ordered account
+and journey checks plus signed-webhook check with these limits in place.
 
 ### Isolated browser gate on `dev`
 

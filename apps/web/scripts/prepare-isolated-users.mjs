@@ -80,7 +80,7 @@ try {
     "CLERK_SECRET_KEY", "E2E_CREDENTIALS_FILE"]) delete childEnv[key];
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   const existing = spawnSync("pnpm", ["exec", "convex", "data", "users", "--limit", "1", "--format", "jsonArray"], {
-    cwd, env: childEnv, encoding: "utf8",
+    cwd, env: childEnv, encoding: "utf8", timeout: 45_000, maxBuffer: 1024 * 1024,
   });
   if (existing.status !== 0) throw new Error("Could not verify the disposable local users table");
   const currentUsers = existing.stdout.trim() ? JSON.parse(existing.stdout) : [];
@@ -88,7 +88,7 @@ try {
     throw new Error("A fresh disposable local users table is required");
   }
   const result = spawnSync("pnpm", ["exec", "convex", "import", "--table", "users", "--append", file], {
-    cwd, env: childEnv, encoding: "utf8",
+    cwd, env: childEnv, encoding: "utf8", timeout: 120_000, maxBuffer: 1024 * 1024,
   });
   if (result.status !== 0) throw new Error("Isolated local user import failed");
   console.log(`Prepared ${rows.length} tagged users in disposable local Convex ${deployment}`);

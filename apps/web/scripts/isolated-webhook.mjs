@@ -27,7 +27,7 @@ for (const key of ["CONVEX_DEPLOY_KEY", "CONVEX_DEPLOYMENT", "CONVEX_SELF_HOSTED
   "E2E_CREDENTIALS_FILE"]) delete childEnv[key];
 const secret = `whsec_${randomBytes(32).toString("base64")}`;
 const setSecret = spawnSync("pnpm", ["exec", "convex", "env", "set", "CLERK_WEBHOOK_SECRET"],
-  { cwd, env: childEnv, input: secret, encoding: "utf8" });
+  { cwd, env: childEnv, input: secret, encoding: "utf8", timeout: 45_000, maxBuffer: 1024 * 1024 });
 if (setSecret.status !== 0) throw new Error("Could not configure local synthetic webhook secret");
 const signer = new Webhook(secret);
 const externalId = `user_gbx_webhook_${randomUUID().replaceAll("-", "")}`;
@@ -36,7 +36,7 @@ const email = `gbx-webhook-${randomUUID().slice(0, 12)}@example.com`;
 
 function users() {
   const result = spawnSync("pnpm", ["exec", "convex", "data", "users", "--limit", "50", "--format", "jsonArray"],
-    { cwd, env: childEnv, encoding: "utf8" });
+    { cwd, env: childEnv, encoding: "utf8", timeout: 45_000, maxBuffer: 1024 * 1024 });
   if (result.status !== 0) throw new Error("Could not inspect local synthetic webhook user");
   return result.stdout.trim() ? JSON.parse(result.stdout) : [];
 }
@@ -51,7 +51,7 @@ function signedEvent(type, data, valid = true) {
   } };
 }
 async function deliver(event) {
-  const response = await fetch(`${site.origin}/clerk-users-webhook`, { method: "POST", headers: {
+  const response = await fetch(`${site.origin}/clerk-users-webhook`, { method: "POST", signal: AbortSignal.timeout(20_000), headers: {
     ...event.headers,
   }, body: event.payload });
   return response.status;

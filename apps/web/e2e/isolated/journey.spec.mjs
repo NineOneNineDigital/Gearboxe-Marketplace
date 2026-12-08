@@ -91,7 +91,10 @@ function localConvexCli(args) {
   for (const key of ["CONVEX_DEPLOY_KEY", "CONVEX_DEPLOYMENT", "CONVEX_SELF_HOSTED_URL",
     "CONVEX_SELF_HOSTED_ADMIN_KEY", "CONVEX_URL", "NEXT_PUBLIC_CONVEX_URL",
     "CLERK_SECRET_KEY", "E2E_CREDENTIALS_FILE"]) delete env[key];
-  const result = spawnSync("pnpm", ["exec", "convex", ...args], { cwd, env, encoding: "utf8" });
+  const result = spawnSync("pnpm", ["exec", "convex", ...args], {
+    cwd, env, encoding: "utf8", timeout: args[0] === "import" ? 120_000 : 45_000,
+    maxBuffer: 1024 * 1024,
+  });
   if (result.status !== 0) throw new Error(`Guarded local Convex ${args[0]} command failed`);
   return result.stdout.trim();
 }
@@ -131,7 +134,7 @@ test("verified seller submits a five-photo listing while draft and pending remai
   if (process.env.E2E_ISOLATED_OFFERS !== "true") {
     throw new Error("Set E2E_ISOLATED_OFFERS=true and enable OFFERS_ENABLED on the disposable local backend");
   }
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const suffix = randomUUID().replaceAll("-", "").slice(0, 11).toUpperCase();
   const title = `TEST ONLY Isolated Draft ${manifest.runId} ${suffix}`;
   const vin = `1GTEST${suffix}`;
@@ -524,6 +527,13 @@ test("verified seller submits a five-photo listing while draft and pending remai
       await expect(soldPage.getByText("This car has sold")).toHaveCount(0);
       await expect(soldPage.getByText("2020 Honda Civic")).toHaveCount(0);
       checkpoint("deleted seller revokes public sold summary");
+      await buyerPage.goto(threadPath, { waitUntil: "domcontentloaded" });
+      await expect(buyerPage.getByRole("heading", { name: "Conversation with Deleted account" })).toBeVisible();
+      await expect(buyerPage.getByText(inquiry)).toBeVisible();
+      await expect(buyerPage.getByText(reply)).toBeVisible();
+      await expect(buyerPage.getByRole("textbox", { name: "Message" })).toBeDisabled();
+      await expect(buyerPage.getByRole("button", { name: "Send message" })).toBeDisabled();
+      checkpoint("surviving buyer retains read-only conversation with deleted seller");
     } finally {
       await soldPage.close();
     }
