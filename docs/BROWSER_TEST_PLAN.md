@@ -372,6 +372,23 @@ backend, rows, and fixture artifacts removed. No email was delivered. This
 local isolated matrix complements the earlier deployed Pass/Send race and
 mobile UI checks; signed Clerk webhook delivery and hosted UI were not rerun.
 
+A second fresh disposable loopback Convex run on December 8 passed six grouped
+GBXMRKT-44 checks. A seller with no listings had incomplete or invalid first
+responses rejected without creating a thread, then sent the required vehicle
+details with a synthetic PNG. The real upload route converted it to private
+WebP; buyer and seller fetched it with `private, no-store`, while an unrelated
+account, an anonymous request, and a foreign origin each received 404. Buyer
+close, removal, and a local due-time fixture followed by the actual expiry job
+removed the public request but kept participant messages, original criteria
+without ZIP, and the attached photo readable. A participant report was
+recorded; a block and moderator suspension each denied new sends. After the
+seller's first response without a listing, an Active synthetic listing appeared
+in the seller-only share projection and its link was sent and read in the same
+thread. Two focused outside-criteria/mileage helper tests passed. All temporary
+sessions, backend rows, and fixture files were removed. The hosted/browser
+photo render, autofill selection, outside-criteria prompt, and listing-share
+controls still need direct signoff; this run sent no real email.
+
 ## Cleanup, evidence and execution
 
 ### December 3 buyer-verification check
