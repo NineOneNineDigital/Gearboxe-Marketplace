@@ -61,6 +61,27 @@ test("calendar years clamp leap day without converting retention to fixed day co
   assert.throws(() => calendarYearsAfter(NaN, 2), /Invalid/);
 });
 
+test("administrators can page through every overdue preservation hold", async t => {
+  const f = fixture(t);
+  for (let index = 0; index < 125; index++) f.put("retentionHolds", { releasedAt: undefined, reviewAt: now - 1, recordId: `record-${index}` });
+  f.put("retentionHolds", { releasedAt: undefined, reviewAt: now + 1, recordId: "future" });
+  f.put("retentionHolds", { releasedAt: now - 1, reviewAt: now - 1, recordId: "released" });
+  const seen = new Set();
+  let cursor = null;
+  while (true) {
+    const result = await retention.overdueHolds._handler(f.ctx, { paginationOpts: { cursor, numItems: 100 } });
+    assert.ok(result.page.length <= 50);
+    for (const hold of result.page) seen.add(hold.recordId);
+    if (result.isDone) break;
+    cursor = result.continueCursor;
+  }
+  assert.equal(seen.size, 125);
+  assert.ok(!seen.has("future"));
+  assert.ok(!seen.has("released"));
+  f.as("member");
+  await assert.rejects(retention.overdueHolds._handler(f.ctx, { paginationOpts: { cursor: null, numItems: 50 } }), /Administrator/);
+});
+
 test("consent keeps active accounts and removes deleted-account evidence only at six-year deadline", async t => {
   const f = fixture(t);
   f.put("users", { _id: "recently-deleted", deletedAt: at("2030-01-01T00:00:00Z") });

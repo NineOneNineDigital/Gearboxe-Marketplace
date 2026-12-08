@@ -103,6 +103,37 @@ test('failed payment webhooks retain the source and retry diagnostics for operat
   assert.equal(row.status,'failed');assert.equal(row.type,'refund.updated');assert.equal(row.objectId,'re_failed');
   assert.equal(row.attempts,12);assert.equal(row.lastError,'stripe_reconciliation_failed');
 });
+test('completed webhook guards expire only after the configured resend window while unresolved and held rows survive',async t=>{
+  const records=await import('../convex/paymentWebhookRecords.ts');
+  const priorRetentionDays=process.env.STRIPE_WEBHOOK_COMPLETED_RETENTION_DAYS;
+  delete process.env.STRIPE_WEBHOOK_COMPLETED_RETENTION_DAYS;
+  t.after(()=>{if(priorRetentionDays===undefined)delete process.env.STRIPE_WEBHOOK_COMPLETED_RETENTION_DAYS;else process.env.STRIPE_WEBHOOK_COMPLETED_RETENTION_DAYS=priorRetentionDays;});
+  const day=24*60*60*1000, now=Date.now(), rows=[];
+  for(let i=0;i<53;i++) rows.push({_id:`old-${String(i).padStart(2,'0')}`,eventId:`evt_old_${i}`,status:'completed',createdAt:now-32*day});
+  rows.push({_id:'recent',eventId:'evt_recent',status:'completed',createdAt:now-30*day});
+  rows.push({_id:'held',eventId:'evt_held',status:'completed',createdAt:now-32*day});
+  rows.push({_id:'pending',eventId:'evt_pending',status:'pending',createdAt:now-40*day});
+  rows.push({_id:'failed',eventId:'evt_failed',status:'failed',createdAt:now-40*day});
+  const scheduled=[];
+  const ctx={db:{query:table=>{
+    const filters=[];
+    const builder={eq:(field,value)=>{filters.push(row=>row[field]===value);return builder;},lte:(field,value)=>{filters.push(row=>row[field]<=value);return builder;}};
+    const matches=()=>rows.filter(row=>(table==='retentionHolds'?row._table==='retentionHolds':row._table!=='retentionHolds')&&filters.every(check=>check(row))).sort((a,b)=>a._id.localeCompare(b._id));
+    const query={withIndex:(_name,fn)=>{fn(builder);return query;},first:async()=>matches()[0]??null,unique:async()=>matches()[0]??null,paginate:async({cursor,numItems})=>{
+      const remaining=matches().filter(row=>cursor===null||row._id>cursor),page=remaining.slice(0,numItems);
+      return {page,isDone:remaining.length<=numItems,continueCursor:page.at(-1)?._id??cursor};
+    }};return query;
+  },delete:async id=>{const index=rows.findIndex(row=>row._id===id);rows.splice(index,1);}},scheduler:{runAfter:async(_delay,_ref,args)=>scheduled.push(args)}};
+  rows.push({_id:'hold-record',_table:'retentionHolds',table:'stripeWebhookEvents',recordId:'held',releasedAt:undefined});
+  await records.purgeCompleted._handler(ctx,{cursor:null});
+  assert.equal(rows.filter(row=>row._id.startsWith('old-')).length,53);
+  process.env.STRIPE_WEBHOOK_COMPLETED_RETENTION_DAYS='31';
+  await records.purgeCompleted._handler(ctx,{cursor:null});
+  while(scheduled.length) await records.purgeCompleted._handler(ctx,scheduled.shift());
+  assert.equal(rows.filter(row=>row._id.startsWith('old-')).length,0);
+  assert.deepEqual(rows.filter(row=>row._table!=='retentionHolds').map(row=>row._id).sort(),['failed','held','pending','recent']);
+  assert.equal(await records.record._handler({...ctx,db:{...ctx.db,get:async id=>rows.find(row=>row._id===id),insert:async()=>{throw Error('Replay guard was lost');}}},{eventId:'evt_recent',type:'refund.updated',objectId:'re_recent'}),rows.find(row=>row._id==='recent'));
+});
 test('signed webhook durably reconciles existing payments while the rollout is disabled',async t=>{
  process.env.NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED = "false";
  t.after(() => { process.env.NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED = "true"; });

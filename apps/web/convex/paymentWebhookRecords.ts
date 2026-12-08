@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { requireAdmin } from "./lib/authorization";
+import { isRecordHeld } from "./lib/retentionHolds";
+
+// Stripe supports manual event resend for up to 30 days. Keep the exact-event
+// replay guard for one additional day, then remove completed processing logs.
+const COMPLETED_REPLAY_WINDOW_MS = 31 * 24 * 60 * 60 * 1000;
 
 export const record = internalMutation({
   args: { eventId: v.string(), type: v.string(), objectId: v.string() },
@@ -39,6 +45,24 @@ export const finish = internalMutation({
   },
 });
 export const due = internalQuery({ args: {}, handler: async ctx => (await Promise.all(["pending", "processing"].map(status => ctx.db.query("stripeWebhookEvents").withIndex("by_status_due", q => q.eq("status", status).lte("nextAttemptAt", Date.now())).take(25)))).flat() });
+export const purgeCompleted = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    // Deletion remains off until the operator approves and configures this
+    // separate processing-log window in the target Convex deployment.
+    const configuredDays = process.env.STRIPE_WEBHOOK_COMPLETED_RETENTION_DAYS;
+    if (!configuredDays) return;
+    if (configuredDays !== "31") throw new Error("Unsupported completed Stripe webhook retention period");
+    const cutoff = Date.now() - COMPLETED_REPLAY_WINDOW_MS;
+    const page = await ctx.db.query("stripeWebhookEvents")
+      .withIndex("by_status_created", q => q.eq("status", "completed").lte("createdAt", cutoff))
+      .paginate({ cursor: args.cursor, numItems: 50 });
+    for (const row of page.page) {
+      if (!await isRecordHeld(ctx, "stripeWebhookEvents", row._id)) await ctx.db.delete(row._id);
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.paymentWebhookRecords.purgeCompleted, { cursor: page.continueCursor });
+  },
+});
 export const getFailures = query({ args: {}, handler: async ctx => { await requireAdmin(ctx); return (await Promise.all(["pending", "processing", "failed"].map(status => ctx.db.query("stripeWebhookEvents").withIndex("by_status_due", q => q.eq("status", status)).take(50)))).flat(); } });
 export const retry = mutation({ args: { eventId: v.string() }, handler: async (ctx, args) => {
   const admin = await requireAdmin(ctx);

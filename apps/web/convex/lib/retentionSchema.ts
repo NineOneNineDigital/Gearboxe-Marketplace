@@ -1,6 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-export const retentionTableNames = ["events", "policyAcceptances", "trustReports", "trustNotes", "trustAppeals", "identityReviews", "identityReviewHistory", "adminAuditLog", "userBlocks", "ownershipDocuments", "enforcementRecords", "privacyRequests", "retentionExports", "eventPayments", "eventReservations", "registrations", "eventCheckinRequests", "eventWaitlist", "eventStaff", "eventIncidents"] as const;
+export const retentionTableNames = ["events", "policyAcceptances", "trustReports", "trustNotes", "trustAppeals", "identityReviews", "identityReviewHistory", "adminAuditLog", "userBlocks", "ownershipDocuments", "enforcementRecords", "privacyRequests", "retentionExports", "eventPayments", "eventReservations", "registrations", "eventCheckinRequests", "eventWaitlist", "eventStaff", "eventIncidents", "stripeWebhookEvents"] as const;
 export const retentionTable = v.union(...retentionTableNames.map(name => v.literal(name)));
 export const retentionTables = {
   retentionHolds: defineTable({ table: retentionTable, recordId: v.string(), caseReportId: v.optional(v.id("trustReports")), reason: v.string(), responsibleUserId: v.id("users"), createdBy: v.id("users"), createdAt: v.number(), reviewAt: v.number(), releasedAt: v.optional(v.number()), releasedBy: v.optional(v.id("users")), releaseReason: v.optional(v.string()) }).index("by_record", ["table", "recordId", "releasedAt"]).index("by_review", ["releasedAt", "reviewAt"]).index("by_case", ["caseReportId", "releasedAt"]),

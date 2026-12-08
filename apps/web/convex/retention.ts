@@ -52,9 +52,10 @@ export const reviewHold = mutation({
     await audit(ctx, admin._id, args.nextReviewAt === undefined ? "retention_hold_released" : "retention_hold_reviewed");
   },
 });
-export const overdueHolds = query({ args: {}, handler: async ctx => {
+export const overdueHolds = query({ args: { paginationOpts: paginationOptsValidator }, handler: async (ctx, args) => {
   await requireAdmin(ctx);
-  return ctx.db.query("retentionHolds").withIndex("by_review", q => q.eq("releasedAt", undefined).lte("reviewAt", Date.now())).take(100);
+  return ctx.db.query("retentionHolds").withIndex("by_review", q => q.eq("releasedAt", undefined).lte("reviewAt", Date.now()))
+    .paginate({ ...args.paginationOpts, numItems: Math.min(50, Math.max(1, args.paginationOpts.numItems)) });
 } });
 
 export const recordEnforcement = mutation({
