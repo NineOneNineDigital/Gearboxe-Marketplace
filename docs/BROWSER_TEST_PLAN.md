@@ -352,9 +352,25 @@ Pass was denied, and the seller's generic in-app `wanted_passed` notification
 appeared. Explicit Reopen restored messaging. The test request was removed
 from the public board afterward, while participant-only history retained its
 original context. This closes the deployed concurrency evidence gap for
-GBXMRKT-45; protected hosted UI, email delivery, and the deleted/blocked-user
-matrix still need signoff. The test used shared development providers, not an
-isolated hosted staging environment.
+GBXMRKT-45; at that point protected hosted UI, email delivery, and the
+deleted/blocked-user matrix still needed signoff. The test used shared
+development providers, not an isolated hosted staging environment.
+
+On December 8, a fresh disposable loopback Convex deployment used two
+independent development Clerk sessions and Convex clients for each synthetic
+buyer and seller. Seven grouped checks passed: the same message text was
+rejected across wanted, listing-linked, and private photo-request paths;
+blocking and Pass stopped wanted sends without affecting another thread or an
+existing listing conversation; a generic `wanted_passed` in-app notice and
+queued email outbox entry were recorded; Reopen restored sending; ten actual
+new conversations exhausted the shared hourly quota and both listing and
+photo-request paths rejected an eleventh; thirty actual messages exhausted the
+shared minute quota and all three paths rejected a thirty-first; suspension
+denied contact; and a deleted-participant tombstone kept the survivor's history
+readable while denying Reopen. Temporary sessions were revoked and the local
+backend, rows, and fixture artifacts removed. No email was delivered. This
+local isolated matrix complements the earlier deployed Pass/Send race and
+mobile UI checks; signed Clerk webhook delivery and hosted UI were not rerun.
 
 ## Cleanup, evidence and execution
 
