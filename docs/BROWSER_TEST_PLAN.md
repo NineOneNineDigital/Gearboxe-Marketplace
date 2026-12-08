@@ -329,9 +329,24 @@ denied. Anonymous and unrelated media GETs returned 404; an unrelated account
 could not query request entries. The public Sold summary was revoked by seller
 deletion. This run used existing tagged development Clerk fixtures and temporary
 sessions against only the disposable local Convex backend; the backend state
-was removed. It does not cover deleting an active listing, the opposite
-participant direction, shared development or hosted delivery, or cleanup of
-private media when both participants delete.
+was removed. The separate run below covers an Active listing. The opposite
+participant direction, shared development or hosted delivery, and cleanup of
+private media when both participants delete remain open.
+
+A separate fresh-backend run of the journey with
+`E2E_ISOLATED_ACTIVE_DELETE=1` passed 1/1 while the approved listing was still
+Active. Before the tagged seller's local deletion, its public direct/share URL
+showed the title and Car JSON-LD, and public search returned the listing. After
+deletion, the same URL showed generic unavailable with no title, VIN, or Car
+JSON-LD; its metadata used the generic page title and `noindex`. Public search
+no longer showed the listing. The surviving buyer still read the old messages
+and private photo request, rendered the private image with nonzero natural
+width, and fetched its image bytes with an authenticated media request. The
+message and photo-request write controls were unavailable and direct follow-up
+was denied. Anonymous and unrelated media requests returned 404. The disposable
+local backend state was removed. This adds active-listing revocation evidence;
+it does not prove hosted deletion delivery, cache propagation beyond the local
+browser, or the opposite participant direction.
 
 Another fresh-backend run passed the ordered account and full journey checks
 after adding Withdrawn and moderation-removed public link assertions. The

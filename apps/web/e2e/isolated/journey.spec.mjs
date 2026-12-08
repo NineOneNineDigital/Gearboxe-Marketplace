@@ -136,7 +136,9 @@ function deleteFixtureSellerFromLocalConvex() {
     JSON.stringify({ clerkUserId: seller.clerkUserId })]);
 }
 
-test("verified seller submits a five-photo listing while draft and pending remain private", async ({ page, browser }) => {
+test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
+  ? "active listing deletion revokes public routes but preserves private photo history"
+  : "verified seller submits a five-photo listing while draft and pending remain private", async ({ page, browser }) => {
   if (process.env.E2E_ISOLATED_OFFERS !== "true") {
     throw new Error("Set E2E_ISOLATED_OFFERS=true and enable OFFERS_ENABLED on the disposable local backend");
   }
@@ -439,6 +441,64 @@ test("verified seller submits a five-photo listing while draft and pending remai
         conversationId: conversation._id, paginationOpts: { cursor: null, numItems: 10 },
       })), /Conversation not found/);
     checkpoint("unrelated conversation access denied");
+
+    if (process.env.E2E_ISOLATED_ACTIVE_DELETE === "1") {
+      const publicContext = await browser.newContext();
+      try {
+        const publicPage = await publicContext.newPage();
+        await publicPage.goto(`/vehicles/${id}`);
+        await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
+        await expect(publicPage.locator('script[type="application/ld+json"]')).toHaveCount(1);
+        await publicPage.goto(`/vehicles?search=${encodeURIComponent(manifest.runId)}`);
+        await expect(publicPage.getByRole("link", { name: `View ${title}` }).first()).toBeVisible();
+        checkpoint("active listing visible by public direct link and search before deletion");
+
+        deleteFixtureSellerFromLocalConvex();
+        await publicPage.goto(`/vehicles/${id}`, { waitUntil: "domcontentloaded" });
+        await expect(publicPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+        await expect(publicPage.getByText(title)).toHaveCount(0);
+        await expect(publicPage.getByText(vin)).toHaveCount(0);
+        await expect(publicPage.locator('script[type="application/ld+json"]')).toHaveCount(0);
+        await expect(publicPage.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+        await expect(publicPage).toHaveTitle("Vehicle listing | Gearboxe");
+        checkpoint("shared direct link and SEO metadata revoked after active seller deletion");
+
+        await publicPage.goto(`/vehicles?search=${encodeURIComponent(manifest.runId)}`);
+        await expect(publicPage.getByRole("link", { name: `View ${title}` })).toHaveCount(0);
+        await expect(publicPage.getByText(title)).toHaveCount(0);
+        checkpoint("active listing removed from public search after seller deletion");
+
+        await buyerPage.goto(threadPath, { waitUntil: "domcontentloaded" });
+        await expect(buyerPage.getByRole("heading", { name: "Conversation with Deleted account" })).toBeVisible();
+        await expect(buyerPage.getByText(inquiry)).toBeVisible();
+        await expect(buyerPage.getByText(reply)).toBeVisible();
+        await expect(buyerPage.getByText("This participant deleted their account. The existing request history and private photos remain readable, but the conversation is read only.")).toBeVisible();
+        const survivorImage = buyerPage.getByRole("img", { name: "Private vehicle photo 1" });
+        await expect(survivorImage).toBeVisible();
+        await expect.poll(() => survivorImage.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+        await expect(buyerPage.getByRole("textbox", { name: "Message" })).toBeDisabled();
+        await expect(buyerPage.getByRole("button", { name: "Send message" })).toBeDisabled();
+        await expect(buyerPage.getByRole("textbox", { name: "Reply privately" })).toHaveCount(0);
+        const survivorPhoto = await withFixtureToken("buyer-a", jwt => fetch(mediaUrl, {
+          headers: { Authorization: `Bearer ${jwt}` },
+        }));
+        assert.equal(survivorPhoto.status, 200);
+        assert.match(survivorPhoto.headers.get("content-type") ?? "", /^image\//);
+        assert.ok((await survivorPhoto.arrayBuffer()).byteLength > 0);
+        assert.equal((await fetch(mediaUrl)).status, 404);
+        const unrelatedPhoto = await withFixtureToken("unrelated", jwt => fetch(mediaUrl, {
+          headers: { Authorization: `Bearer ${jwt}` },
+        }));
+        assert.equal(unrelatedPhoto.status, 404);
+        await assert.rejects(withFixtureRole("buyer-a", client => client.mutation(
+          makeFunctionReference("photoRequests:followUp"), { requestId, content: "TEST ONLY forbidden follow-up" })),
+        /Photo request unavailable|Messaging unavailable|deleted/i);
+        checkpoint("surviving buyer retains read-only private photo after active listing deletion");
+      } finally {
+        await publicContext.close();
+      }
+      return;
+    }
 
     const buyerBPage = await buyerBContext.newPage();
     await signInMarketplace(buyerBPage, credentials["buyer-b"]);
