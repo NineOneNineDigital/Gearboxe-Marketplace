@@ -432,3 +432,27 @@ The rolling 30-day backup target is therefore not configured or verified by
 these dashboard settings. This observation covers dashboard-managed snapshots;
 it does not establish provider-internal recovery-copy expiry or inventory
 external exports. Resolve these separately before publishing backup promises.
+
+Convex's [Backup & Restore documentation](https://docs.convex.dev/database/backup-restore)
+currently limits manual and daily backups to seven days and weekly backups to
+14 days; scheduled backups require Pro. The built-in schedule therefore cannot
+meet the approved rolling 30-day target by itself. A protected external export
+with verified 30-day disposal and a restore drill, or an explicit revision of
+the target, is required before claiming that target. An upgrade alone does not
+extend the documented backup window to 30 days. Convex backups omit code,
+deployment environment variables and pending scheduled jobs; preserve and
+reconcile those separately during recovery. No external destination or cost has
+been approved yet.
+
+### December 8 isolated retention rehearsal
+
+PR #18 at `6cc678df` was exercised against a fresh anonymous loopback Convex
+backend with only synthetic records. The actual `retention:sweep` and
+`eventRetention:cleanup` functions removed due policy, audit and event-staff
+records, preserved scoped holds and not-yet-due records, and left an event
+without a proven end date untouched. Repeated sweeps were idempotent. A
+pre-sweep ZIP export restored the synthetic rows and IDs with
+`import --replace-all`. The disposable backend was stopped and removed. This
+proves the local sweep and export/import path only; payment-year rules,
+concurrent jobs, provider-managed backups, hosted webhook delivery, and the
+production recovery procedure remain unverified.
