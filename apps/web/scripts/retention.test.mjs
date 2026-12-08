@@ -165,6 +165,30 @@ test("bounded sweep advances past held records without deleting ordinary convers
   assert.deepEqual(f.rows("wantedMessages"), [conversation]); assert.deepEqual(f.rows("wantedReplyPhotos"), [photo]);
 });
 
+test("restarting a partially completed sweep clears remaining due records without touching recent ones", async t => {
+  const f = fixture(t);
+  for (let i = 0; i < 65; i++) f.put("adminAuditLog", { createdAt: old });
+  const recent = f.put("adminAuditLog", { createdAt: now });
+
+  const first = await retention.sweep._handler(f.ctx, { phase: "adminAuditLog", cursor: null });
+  assert.equal(first.scanned, 30);
+  assert.equal(first.deleted, 30);
+  // Simulate losing the scheduled continuation and restarting the phase from
+  // the beginning after the first page has committed.
+  let args = { phase: "adminAuditLog", cursor: null };
+  let pages = 0;
+  while (args) {
+    assert.ok(++pages <= 4, "restart must advance through the remaining pages");
+    f.scheduled.length = 0;
+    await retention.sweep._handler(f.ctx, args);
+    args = f.scheduled.map(call => call[2]).find(next => next.phase === "adminAuditLog");
+  }
+  assert.deepEqual(f.rows("adminAuditLog"), [recent]);
+  const retry = await retention.sweep._handler(f.ctx, { phase: "adminAuditLog", cursor: null });
+  assert.equal(retry.deleted, 0);
+  assert.deepEqual(f.rows("adminAuditLog"), [recent]);
+});
+
 test("inert blocks are removed from either side while a documented preservation hold survives", async t => {
   const f = fixture(t);
   f.put("userBlocks", { userId: "deleted", blockedUserId: "member" });
