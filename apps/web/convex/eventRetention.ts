@@ -89,13 +89,19 @@ async function clearReservation(ctx: MutationCtx, row: Doc<"eventReservations">)
   if (row.registrationId && await ctx.db.get(row.registrationId)) return;
   if (await ctx.db.query("eventWaitlist").withIndex("by_reservation", q => q.eq("reservationId", row._id)).first()) return;
   const payments = await ctx.db.query("eventPayments").withIndex("by_reservation", q => q.eq("reservationId", row._id)).take(21);
-  if (payments.length > 20 || row.lastError) return;
-  for (const payment of payments) if (payment.eventId !== row.eventId || payment.userId !== row.userId ||
-      payment.vehicleId !== row.vehicleId || !paymentIsSettled(payment) || await isRecordHeld(ctx, "eventPayments", payment._id)) return;
-  if (!payments.length && ["expired", "cancelled"].includes(row.status)) {
+  if (payments.length > 20) return;
+  // Only proven no-payment expiries lack a financial clock. Unknown errors and
+  // provider sessions without a confirmed expiry still need reconciliation.
+  const confirmedNoPayment = row.status === "expired" && !payments.length &&
+    (["stripe_session_expired", "unbound_checkout_expired", "waitlist_invitation_expired"].includes(row.lastError ?? "") ||
+      (!row.lastError && !row.stripeSessionId && row.checkoutCreateAttemptAt === undefined));
+  if (confirmedNoPayment) {
     await ctx.db.delete(row._id);
     return;
   }
+  if (row.lastError) return;
+  for (const payment of payments) if (payment.eventId !== row.eventId || payment.userId !== row.userId ||
+      payment.vehicleId !== row.vehicleId || !paymentIsSettled(payment) || await isRecordHeld(ctx, "eventPayments", payment._id)) return;
   // Financial references and rules evidence remain until the financial clock.
   // Missing paid records are preserved for operator reconciliation, not guessed.
   await ctx.db.patch(row._id, { customerEmail: undefined, eventName: undefined, vehicleName: undefined,

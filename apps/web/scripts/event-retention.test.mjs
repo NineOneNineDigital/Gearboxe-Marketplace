@@ -94,6 +94,47 @@ test("one-year attendance deletion detaches optional links while retaining essen
   assert.equal(f.tables.eventReservations[0].updatedAt, 1, "cleanup must not move financial clocks");
 });
 
+test("expired unpaid holds discard only confirmed no-payment releases after event retention", async t => {
+  t.mock.method(Date, "now", () => now);
+  for (const reason of ["waitlist_invitation_expired", "stripe_session_expired", "unbound_checkout_expired"]) {
+    const f = fixture();
+    f.tables.registrations = [];
+    f.tables.eventPayments = [];
+    Object.assign(f.tables.eventReservations[0], {
+      status: "expired", lastError: reason, rulesSnapshot: "Private event rules",
+      stripeSessionId: reason === "stripe_session_expired" ? "cs_expired" : undefined,
+      checkoutCreateAttemptAt: reason === "unbound_checkout_expired" ? 1 : undefined,
+    });
+    await f.run("reservations");
+    assert.equal(f.tables.eventReservations.length, 0, reason);
+  }
+  const untouched = fixture();
+  untouched.tables.registrations = [];
+  untouched.tables.eventPayments = [];
+  Object.assign(untouched.tables.eventReservations[0], { status: "expired", lastError: undefined });
+  await untouched.run("reservations");
+  assert.equal(untouched.tables.eventReservations.length, 0);
+
+  const uncertain = fixture();
+  uncertain.tables.registrations = [];
+  uncertain.tables.eventPayments = [];
+  Object.assign(uncertain.tables.eventReservations[0], {
+    status: "expired", lastError: "provider reconciliation failed", stripeSessionId: "cs_unknown",
+  });
+  await uncertain.run("reservations");
+  assert.equal(uncertain.tables.eventReservations.length, 1, "unknown provider outcome preserves its reservation link");
+  uncertain.tables.eventReservations[0].lastError = undefined;
+  await uncertain.run("reservations");
+  assert.equal(uncertain.tables.eventReservations.length, 1, "session without confirmed expiry remains protected");
+
+  const unresolved = fixture();
+  unresolved.tables.registrations = [];
+  unresolved.tables.eventPayments = [];
+  Object.assign(unresolved.tables.eventReservations[0], { status: "paid", lastError: "missing payment record" });
+  await unresolved.run("reservations");
+  assert.equal(unresolved.tables.eventReservations.length, 1, "missing paid evidence still needs reconciliation");
+});
+
 test("pending refunds, safety references and scoped holds protect attendance", async t => {
   t.mock.method(Date, "now", () => now);
   for (const protect of [f => { f.tables.eventPayments[0].status = "refund_pending"; }, f => f.tables.eventIncidents.push({ _id: "case", registrationId: "registration" }), f => f.hold("registrations", "registration"), f => f.hold("eventPayments", "payment"), f => f.hold("events", "event")]) {
