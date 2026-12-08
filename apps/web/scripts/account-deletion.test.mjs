@@ -18,6 +18,7 @@ const users = await import("../convex/users.ts");
 const auth = await import("../convex/lib/authorization.ts");
 const trust = await import("../convex/lib/trustGuards.ts");
 const visibility = await import("../convex/lib/vehicleVisibility.ts");
+const discoveryIndex = await import("../convex/lib/discoveryIndex.ts");
 const discovery = await import("../convex/discovery.ts");
 const wantedApi = await import("../convex/wanted.ts");
 const deletion = await import("../convex/accountDeletion.ts");
@@ -151,6 +152,28 @@ test("tombstoned seller content disappears before bounded cleanup finishes", asy
   assert.deepEqual((await wantedApi.browse._handler(f.ctx, { paginationOpts: { cursor: null, numItems: 10 } })).page, []);
   assert.deepEqual(await discovery.sharedListing._handler(f.ctx, { id: "vehicle" }), { kind: "unavailable" });
   await assert.rejects(trust.assertCanContact(f.ctx, "buyer", "owner"), /cannot receive messages/);
+});
+
+test("a delayed discovery sync cannot republish a deleted seller before cleanup", async () => {
+  const f = fixture();
+  f.tables.vehicleCatalog.push({ _id: "catalog", vehicleId: "vehicle", makeKey: "honda" });
+  f.tables.vehicleSearchTerms.push({ _id: "term", vehicleId: "vehicle", token: "pilot" });
+
+  await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
+  // Model a queued index update running after the tombstone but before the
+  // scheduled listing cleanup. It must remove stale postings, not rebuild them.
+  await discoveryIndex.syncDiscovery(f.ctx, "vehicle");
+  assert.deepEqual(f.tables.vehicleCatalog, []);
+  assert.deepEqual(f.tables.vehicleSearchTerms, []);
+  assert.equal(f.vehicle.status, "active");
+
+  await users.upsertFromClerk._handler(f.ctx, { data: {
+    id: "clerk-owner", first_name: "Late", last_name: "Update", email_addresses: [],
+  } });
+  await discoveryIndex.syncDiscovery(f.ctx, "vehicle");
+  assert.deepEqual(f.tables.vehicleCatalog, []);
+  assert.deepEqual(f.tables.vehicleSearchTerms, []);
+  assert.equal(f.owner.name, "Deleted account");
 });
 
 test("survivor keeps read-only listing, photo-request, and original wanted history after deletion", async () => {
