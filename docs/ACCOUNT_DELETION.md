@@ -48,13 +48,19 @@ All public `retention:*` operations require an active administrator. There is no
 
 `retention:sweep` and `eventRetention:cleanup` are internal daily jobs. Both accept their documented phase and cursor for scoped recovery; restart from the first phase with a null cursor after investigating a failure. Ownership-document cleanup retains its separate schedule. Holds and dependent unresolved cases are checked transactionally with deletion. A current safety/identity workflow may update a held source record; identity decisions are archived before replacement. A hold is a disposal restriction, not an immutable snapshot of every future edit.
 
+## Isolated local listing and photo-request check
+
+On December 7 (ET), commit `f1250639` was deployed to a disposable local Convex backend with two synthetic users, one Active listing, a conversation, a photo request, one attached private photo, and one unattached private upload. Before deletion, both storage objects existed and the listing row held a synthetic VIN, contact text, and public-photo reference. Running `users:deleteFromClerk` for the synthetic seller and allowing the scheduled cleanup to finish left a scrubbed “Deleted account” tombstone, archived the listing, cleared its VIN/contact/photos, and made `discovery:sharedListing` return `unavailable`. The earlier message, photo-request thread, and attached private photo/storage object remained; the unattached photo row and storage object were removed. Repeating the deletion mutation preserved the original `deletedAt` and those outcomes. The backend and fixtures were discarded afterward.
+
+This verifies real local Convex storage and scheduled cleanup behavior, not hosted Clerk delivery, authenticated participant photo downloads, a concurrent write, or an isolated provider restore. Unit tests cover both listing/photo-request participant directions; the hosted journey remains required.
+
 ## Remaining release checks
 
 - Rehearse the new scheduled sweeps, holds, due-date boundaries, interruption/retry and late provider callbacks on an isolated deployment before rollout. No new retention job has run against hosted data in this change.
 - Confirm provider backups/export locations, expiry, actual deletion and post-restore deletion replay. Keep the restoration target private until scrubbed accounts and expired records have been removed again.
 - An isolated restore must reconcile every restored user against the pre-incident Clerk instance before reopening. `users:auditRestoredAccounts` provides a bounded read-only page; see `DEPLOYMENT.md` for the replay procedure. A pre-deletion snapshot can otherwise resurrect a deleted seller's public content.
 - A local restore simulation now confirms that a Clerk 404 on the verified instance identifies a restored live seller, and manually replaying `users:deleteFromClerk` hides the seller's public vehicle immediately and remains idempotent. This does not replace an isolated provider snapshot restore drill.
-- Finish account-deletion listing/photo-request scenarios, signed webhook replay/order and concurrency. December 3 hosted wanted conversations passed both deleted-participant roles, photo retention/access and cleanup restart; see `BROWSER_TEST_PLAN.md` for exact limitations.
+- Finish the hosted listing/photo-request participant journeys, signed webhook replay/order, and concurrency. December 3 hosted wanted conversations passed both deleted-participant roles, photo retention/access and cleanup restart; see `BROWSER_TEST_PLAN.md` for exact limitations.
 - Publish approved policy wording with the outstanding mailing address, immutable versions/effective date and server-side consent enforcement. Approval of durations alone does not activate policies or offers.
 - Configure a financial year-end only after Gearboxe establishes one. The founder has not established it because the business is not yet generating revenue. Payment deletion remains disabled while configuration is absent; nonfinancial retention does not depend on it.
 
