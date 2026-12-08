@@ -98,6 +98,7 @@ jobs:
           cd ../..
           pnpm --filter @gearboxe/web test:e2e:isolated:prepare
           pnpm --filter @gearboxe/web test:e2e:isolated
+          pnpm --filter @gearboxe/web test:e2e:isolated:webhook
       - name: Upload sanitized failure checkpoints
         if: failure()
         uses: actions/upload-artifact@v4

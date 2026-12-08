@@ -298,12 +298,21 @@ This is local integration evidence, not hosted or CI signoff. Reservation
 cancellation, release/reactivation, stale proposal races, and scheduled follow-up
 still need separate signoff.
 
+The isolated signed-webhook check passed against a separate disposable local
+backend on December 8. It generated a temporary signing secret and sent a
+synthetic Clerk `user.created` event to the real Convex HTTP route. An invalid
+signature was rejected; valid creation, redelivery, update, deletion and late
+update produced one user row ending in a non-resurrected tombstone. The local
+backend and synthetic secret were deleted afterward. This checks signature and
+handler wiring; actual Clerk-to-hosted delivery remains open.
+
 ### Isolated browser gate on `dev`
 
 `.github/workflows/isolated-e2e.yml` is prepared to run on pushes to `dev`
 after reviewed merges. It starts an anonymous Convex backend on loopback with
-the pinned CLI, imports only five tagged development Clerk users, and runs the
-full browser suite with offers enabled. The workflow never uses a Convex deploy
+the pinned CLI, imports only five tagged development Clerk users, runs the
+full browser suite with offers enabled, then tests signed synthetic webhook
+delivery. The workflow never uses a Convex deploy
 key, shared Convex cloud deployment, Vercel Preview, or production credentials.
 It fails closed when the required development credentials are absent. It does
 not run on pull requests, so PR code cannot read its Clerk secrets. GitHub CI
