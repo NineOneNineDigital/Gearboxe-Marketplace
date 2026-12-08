@@ -4,7 +4,7 @@ import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { provisionFirstSuperAdmin } from "./lib/provisioning";
-import { PUBLISHED_POLICY_PAIR, currentPolicyStatus as readCurrentPolicyStatus, recordPolicyAcceptance } from "./lib/policyConsent";
+import { availablePolicyPair, currentPolicyStatus as readCurrentPolicyStatus, recordPolicyAcceptance } from "./lib/policyConsent";
 import {
   internalAction,
   internalMutation,
@@ -35,7 +35,7 @@ export const current = query({
 
 export const publishedPolicies = query({
   args: {},
-  handler: async () => PUBLISHED_POLICY_PAIR,
+  handler: async () => availablePolicyPair(),
 });
 
 export const currentPolicyStatus = query({

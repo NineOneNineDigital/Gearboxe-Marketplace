@@ -52,10 +52,13 @@ export const reviewHold = mutation({
     await audit(ctx, admin._id, args.nextReviewAt === undefined ? "retention_hold_released" : "retention_hold_reviewed");
   },
 });
-export const overdueHolds = query({ args: { paginationOpts: paginationOptsValidator }, handler: async (ctx, args) => {
+export const overdueHolds = query({ args: { paginationOpts: paginationOptsValidator, asOf: v.optional(v.number()) }, handler: async (ctx, args) => {
   await requireAdmin(ctx);
-  return ctx.db.query("retentionHolds").withIndex("by_review", q => q.eq("releasedAt", undefined).lte("reviewAt", Date.now()))
+  const asOf = args.asOf ?? Date.now();
+  if (!Number.isFinite(asOf) || asOf < 0 || asOf > Date.now()) throw new Error("Invalid hold review timestamp");
+  const page = await ctx.db.query("retentionHolds").withIndex("by_review", q => q.eq("releasedAt", undefined).lte("reviewAt", asOf))
     .paginate({ ...args.paginationOpts, numItems: Math.min(50, Math.max(1, args.paginationOpts.numItems)) });
+  return { ...page, asOf };
 } });
 
 export const recordEnforcement = mutation({

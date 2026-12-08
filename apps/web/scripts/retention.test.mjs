@@ -18,8 +18,8 @@ const { isRecordHeld } = await import("../convex/lib/retentionHolds.ts");
 const at = value => Date.parse(value);
 const now = at("2035-06-15T12:00:00Z");
 const old = at("2026-06-15T12:00:00Z");
-function fixture(t) {
-  t.mock.method(Date, "now", () => now);
+function fixture(t, clock = () => now) {
+  t.mock.method(Date, "now", clock);
   let actor = "admin", seq = 0;
   const tables = { users: [{ _id: "admin", externalId: "admin", role: "admin" }, { _id: "member", externalId: "member", role: "user" }, { _id: "deleted", role: "user", deletedAt: old }] };
   const rows = name => tables[name] ??= [];
@@ -62,18 +62,22 @@ test("calendar years clamp leap day without converting retention to fixed day co
 });
 
 test("administrators can page through every overdue preservation hold", async t => {
-  const f = fixture(t);
+  let clock = now;
+  const f = fixture(t, () => clock);
   for (let index = 0; index < 125; index++) f.put("retentionHolds", { releasedAt: undefined, reviewAt: now - 1, recordId: `record-${index}` });
   f.put("retentionHolds", { releasedAt: undefined, reviewAt: now + 1, recordId: "future" });
   f.put("retentionHolds", { releasedAt: now - 1, reviewAt: now - 1, recordId: "released" });
   const seen = new Set();
   let cursor = null;
+  let asOf;
   while (true) {
-    const result = await retention.overdueHolds._handler(f.ctx, { paginationOpts: { cursor, numItems: 100 } });
+    const result = await retention.overdueHolds._handler(f.ctx, { paginationOpts: { cursor, numItems: 100 }, asOf });
     assert.ok(result.page.length <= 50);
     for (const hold of result.page) seen.add(hold.recordId);
     if (result.isDone) break;
     cursor = result.continueCursor;
+    asOf = result.asOf;
+    clock += 1000;
   }
   assert.equal(seen.size, 125);
   assert.ok(!seen.has("future"));

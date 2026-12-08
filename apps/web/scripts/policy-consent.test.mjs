@@ -14,7 +14,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const users = await import("../convex/users.ts");
-const { recordPolicyAcceptance, currentPolicyStatus, requireMarketplaceConsent, PUBLISHED_POLICY_PAIR } = await import("../convex/lib/policyConsent.ts");
+const { availablePolicyPair, recordPolicyAcceptance, currentPolicyStatus, requireMarketplaceConsent, PUBLISHED_POLICY_PAIR } = await import("../convex/lib/policyConsent.ts");
 // Synthetic release fixtures are never a published registry or policy approval.
 const first = { termsVersion: "test-terms-1", privacyVersion: "test-privacy-1", termsEffectiveAt: 1, privacyEffectiveAt: 1,
   termsUrl: "/terms/test-terms-1", privacyUrl: "/privacy/test-privacy-1" };
@@ -57,7 +57,7 @@ function fixture(t) {
     }, get: async id => Object.values(tables).flat().find(row => row._id === id) ?? null },
   };
   return { ctx, rows, as: id => { actor = id; }, at: value => { now = value; },
-    record: (input = acceptance(first), pair = first) => recordPolicyAcceptance(ctx, input, pair),
+    record: (input = acceptance(first), pair = first, cutoverAt = 100) => recordPolicyAcceptance(ctx, input, pair, cutoverAt),
     call: (fn, args = {}) => fn._handler(ctx, args) };
 }
 
@@ -70,17 +70,36 @@ test("no approved policies means public acceptance is disabled without writes", 
   assert.equal(f.rows("policyAcceptances").length, 0);
 });
 
+test("only a complete, effective release can be presented at signup", async t => {
+  const f = fixture(t);
+  assert.equal(availablePolicyPair(), null);
+  assert.equal(availablePolicyPair(first, 100), first);
+  await assert.rejects(currentPolicyStatus(f.ctx, first, null), /not configured/);
+  await assert.rejects(currentPolicyStatus(f.ctx, null, 100), /not configured/);
+  assert.throws(() => availablePolicyPair(first, null), /not configured/);
+  assert.throws(() => availablePolicyPair(null, 100), /not configured/);
+  assert.throws(() => availablePolicyPair({ ...first, termsEffectiveAt: 10_001 }, 100), /not available/);
+  assert.throws(() => availablePolicyPair({ ...first, privacyEffectiveAt: 10_001 }, 100), /not available/);
+  await assert.rejects(currentPolicyStatus(f.ctx, { ...first, termsEffectiveAt: 10_001 }, 100), /not available/);
+  await assert.rejects(requireMarketplaceConsent(f.ctx, { ...first, termsEffectiveAt: 10_001 }, 100), /not available/);
+  await assert.rejects(f.record(acceptance(first), first, null), /not configured/);
+  await assert.rejects(f.record(acceptance(first), null, 100), /not configured/);
+  await assert.rejects(f.record(acceptance(first), { ...first, termsEffectiveAt: 10_001 }), /not available/);
+  await assert.rejects(f.record(acceptance(first), { ...first, privacyEffectiveAt: 10_001 }), /not available/);
+  assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
 test("current acceptance status is private, provision-aware and version-specific", async t => {
   const f = fixture(t);
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: false, exempt: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100), { published: first, provisioned: true, accepted: false, exempt: false });
   await f.record();
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: true, exempt: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100), { published: first, provisioned: true, accepted: true, exempt: false });
   const next = { ...first, privacyVersion: "test-privacy-2", privacyUrl: "/privacy/test-privacy-2" };
-  assert.deepEqual(await currentPolicyStatus(f.ctx, next), { published: next, provisioned: true, accepted: false, exempt: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, next, 100), { published: next, provisioned: true, accepted: false, exempt: false });
   f.as("other");
-  assert.equal((await currentPolicyStatus(f.ctx, first)).accepted, false);
+  assert.equal((await currentPolicyStatus(f.ctx, first, 100)).accepted, false);
   f.as("new-clerk-account");
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: false, accepted: false, exempt: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100), { published: first, provisioned: false, accepted: false, exempt: false });
 });
 
 test("policy status explicitly exempts only signed pre-cutover accounts", async t => {

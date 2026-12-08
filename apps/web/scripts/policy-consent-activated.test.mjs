@@ -35,6 +35,7 @@ registerHooks({
 
 const searches = await import("../convex/savedSearches.ts");
 const offers = await import("../convex/offers.ts");
+const users = await import("../convex/users.ts");
 const { PUBLISHED_POLICY_PAIR, SIGNUP_CONSENT_CUTOVER_AT } = await import("../convex/lib/policyConsent.ts");
 assert.equal(PUBLISHED_POLICY_PAIR.termsVersion, "test-terms");
 assert.equal(SIGNUP_CONSENT_CUTOVER_AT, 100);
@@ -97,6 +98,7 @@ function fixture(t) {
 
 test("activated signup policy guards direct creation while honoring signed legacy accounts", async t => {
   const f = fixture(t);
+  assert.deepEqual(await f.call(users.publishedPolicies), PUBLISHED_POLICY_PAIR);
   const input = { name: "A saved search", filters: {}, sort: "newest" };
   await assert.rejects(f.call(searches.save, input), /Accept the marketplace Terms/);
   assert.equal(f.rows("savedSearches").length, 0);

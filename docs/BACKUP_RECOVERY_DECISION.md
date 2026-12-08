@@ -1,9 +1,10 @@
 # Backup and recovery decision for marketplace launch
 
-**Decision pending. No backup schedule, export, restore, plan upgrade, or new
-storage service has been approved or configured by this document.** The
-approved privacy target is a rolling 30-day backup retention period. Do not
-publish that target as an actual provider setting until it has been verified.
+**Target decision, December 8:** The founder kept the rolling 30-day backup
+target and asked for an external export plan. No backup schedule, export,
+restore, plan upgrade, new storage service, or production credential import has
+been approved or configured by this document. Do not publish the target as an
+actual provider setting until it has been verified.
 
 ## Current evidence
 
@@ -25,24 +26,50 @@ requires an isolated rehearsal and post-snapshot reconciliation. The app's
 [restore runbook](DEPLOYMENT.md) covers account-deletion replay; it has not
 been exercised on a provider snapshot.
 
-## Founder decision required
+## Selected direction and implementation proposal
 
-| Choice | What it supplies | What remains to approve and verify |
-| --- | --- | --- |
-| Keep the approved 30-day target | Scheduled encrypted exports that include table data and file storage, retained outside Convex for 30 days, alongside supported short-lived native snapshots if a paid plan is chosen. | Choose and approve storage, access/key ownership, schedule, cost ceiling, deletion proof and operator/backup. Build and rehearse the export, import, restore and post-restore replay process. No service or spend is authorized yet. |
-| Revise the target to native retention | Pro daily snapshots kept seven days, with optional weekly snapshots kept 14 days, configured to include file storage. | Founder must approve a shorter target and final policy wording. Pro plan cost, actual deployment settings, oldest recoverable snapshot and isolated restore must still be verified. Daily snapshots give a shorter recovery window than the earlier 30-day target. |
+Use a daily [Convex ZIP export](https://docs.convex.dev/cli/reference/export) of
+the explicitly named production deployment **with file storage included**.
+The preferred external destination to evaluate is a dedicated, private,
+nonversioned Amazon S3 bucket. Use unique object keys, HTTPS transport,
+server-side encryption with a separately administered KMS key, and an upload
+identity limited to the backup prefix. A separate cleanup identity should
+remove accessible exports after 30 days; a bucket lifecycle rule should back
+up that deletion. Nonversioned storage avoids retaining noncurrent copies
+behind an apparently deleted object. S3 lifecycle expiration is asynchronous,
+so the policy must describe a 30-day *target*, not a guaranteed physical
+deletion instant. [S3 encryption](https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html)
+· [S3 expiration behavior](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html)
+
+An isolated scheduled runner can use a development-tested export command and
+short-lived, repository-and-environment-scoped AWS credentials. It must fail
+unless its Convex deploy key matches the explicitly named source deployment;
+it must never infer the current developer's default target. Keep the Convex key
+and AWS role configuration in restricted secret storage, not source or logs.
+Create the ZIP in a private temporary directory, record its hash, byte count,
+UTC creation time, deployment name and code revision, verify the encrypted
+object after upload, then delete the local ZIP immediately. Convex also creates
+a provider-side export; inventory its disposal behavior separately. No archive
+should enter GitHub artifacts, build outputs, or the application database.
+
+Before activation, approve the AWS account/bucket/KMS owners, backup and
+restore operators, production Convex export credential, schedule, monthly cost
+ceiling, alert destination, and the safe deletion mechanism. A first synthetic
+export should measure size and cost without copying real production data. The
+production workflow and all credentials remain disabled until that review.
+Optional short-lived native snapshots may improve recovery but cannot satisfy
+the 30-day target alone.
 
 Manual snapshots or an untracked laptop ZIP are not a reliable substitute for
 scheduled, access-controlled recovery. Native snapshots alone do not meet the
-approved 30-day target. Neither choice can be marked complete from
+approved 30-day target. The selected direction cannot be marked complete from
 documentation: the operator must verify the actual deployed configuration,
 successful scheduled artifacts, access, expiry and a restore drill.
 
-## Acceptance sequence after a choice
+## Acceptance sequence before launch
 
-1. Record the founder's retention choice, cost authorization if needed,
-   storage/backup owner and trained backup. Keep production unchanged until
-   those decisions are explicit.
+1. Record the selected 30-day target, storage/cost authorization, backup owner
+   and trained backup. Keep production unchanged until these are explicit.
 2. Configure a least-privilege backup/export path for the intended production
    deployment, with file storage included, encryption and a separately held
    key. The CLI export first creates a local ZIP; remove that transient copy
@@ -58,6 +85,11 @@ successful scheduled artifacts, access, expiry and a restore drill.
    provider writes, restart cleanup and due retention sweeps, then check
    public/private projections before any traffic is allowed. Record the drill
    result and recovery time in the go/no-go packet.
+5. Alert on a missing or failed daily export, a hash/size mismatch, an
+   unexpectedly old accessible export, or a gap in the recoverable 30-day
+   window. Periodically prove both the oldest recoverable point and deletion
+   of accessible copies past the target. Inventory provider-internal copies
+   separately; a bucket listing alone cannot prove their physical expiry.
 
 This is a proposed operational choice for [GBXMRKT-19](https://linear.app/mxndev/issue/GBXMRKT-19)
 and [GBXMRKT-46](https://linear.app/mxndev/issue/GBXMRKT-46), not a change to
