@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { disposableLocalDeployment } from "../target-guard.mjs";
 
 const require = createRequire(import.meta.url);
 const { createClerkClient } = require("@clerk/backend");
@@ -63,6 +66,29 @@ async function withFixtureRole(role, operation) {
   } finally {
     await clerk.sessions.revokeSession(session.id);
   }
+}
+
+function deleteFixtureSellerFromLocalConvex() {
+  const cwd = fileURLToPath(new URL("../..", import.meta.url));
+  const local = Object.fromEntries(readFileSync(new URL("../../.env.local", import.meta.url), "utf8")
+    .split(/\r?\n/).filter(line => line && !line.startsWith("#") && line.includes("="))
+    .map(line => { const i = line.indexOf("="); return [line.slice(0, i), line.slice(i + 1).trim()]; }));
+  if (process.env.E2E_ISOLATED_BACKEND !== "1" || process.env.MARKETPLACE_ENV !== "development" ||
+      process.env.E2E_TARGET_KIND !== "local" || process.env.VERCEL ||
+      !disposableLocalDeployment(local.CONVEX_DEPLOYMENT, process.env) ||
+      local.NEXT_PUBLIC_CONVEX_URL !== "http://127.0.0.1:3210" ||
+      process.env.E2E_CONVEX_URL !== local.NEXT_PUBLIC_CONVEX_URL ||
+      process.env.CONVEX_DEPLOY_KEY || process.env.CONVEX_DEPLOYMENT ||
+      process.env.CONVEX_SELF_HOSTED_URL || process.env.CONVEX_SELF_HOSTED_ADMIN_KEY) {
+    throw new Error("Seller deletion check requires a disposable local Convex backend");
+  }
+  const env = { ...process.env };
+  for (const key of ["CONVEX_DEPLOY_KEY", "CONVEX_DEPLOYMENT", "CONVEX_SELF_HOSTED_URL",
+    "CONVEX_SELF_HOSTED_ADMIN_KEY", "CONVEX_URL", "NEXT_PUBLIC_CONVEX_URL",
+    "CLERK_SECRET_KEY", "E2E_CREDENTIALS_FILE"]) delete env[key];
+  const result = spawnSync("pnpm", ["exec", "convex", "run", "users:deleteFromClerk",
+    JSON.stringify({ clerkUserId: seller.clerkUserId })], { cwd, env, encoding: "utf8" });
+  if (result.status !== 0) throw new Error("Could not simulate the tagged seller's deletion locally");
 }
 
 test("verified seller submits a five-photo listing while draft and pending remain private", async ({ page, browser }) => {
@@ -406,6 +432,12 @@ test("verified seller submits a five-photo listing while draft and pending remai
       await expect(soldPage.getByText("No vehicles match that search.")).toBeVisible();
       await expect(soldPage.getByRole("button", { name: "Clear filters" })).toBeVisible();
       checkpoint("safe public sold fallback verified");
+      deleteFixtureSellerFromLocalConvex();
+      await soldPage.goto(`/vehicles/${id}`);
+      await expect(soldPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+      await expect(soldPage.getByText("This car has sold")).toHaveCount(0);
+      await expect(soldPage.getByText("2020 Honda Civic")).toHaveCount(0);
+      checkpoint("deleted seller revokes public sold summary");
     } finally {
       await soldPage.close();
     }

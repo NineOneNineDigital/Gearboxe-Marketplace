@@ -307,6 +307,14 @@ link were visible; the link opened inventory with its empty-results message and
 Clear filters action. This covers Rejected and Sold in the isolated browser, not
 every inactive state or deleted-seller public access required by GBXMRKT-38.
 
+A fresh-backend rerun then passed the account check and journey in explicit
+order. After the Sold fallback, the test invoked the local-only internal seller
+deletion mutation to simulate a Clerk deletion event. The same anonymous link
+changed to generic unavailable and stopped showing the Sold summary. This
+checks public revocation after a local tombstone; actual signed Clerk delivery
+and hosted deletion still need separate signoff. The disposable backend was
+stopped and removed.
+
 The isolated signed-webhook check passed against a separate disposable local
 backend on December 8. It generated a temporary signing secret and sent a
 synthetic Clerk `user.created` event to the real Convex HTTP route. An invalid

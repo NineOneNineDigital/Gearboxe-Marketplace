@@ -12,7 +12,7 @@
     "test:e2e:public": "playwright test --config=playwright.public.config.mjs",
     "test:e2e:isolated:prepare": "node scripts/prepare-isolated-users.mjs",
     "test:e2e:isolated:webhook": "node scripts/isolated-webhook.mjs",
-    "test:e2e:isolated": "playwright test --config=playwright.isolated.config.mjs",
+    "test:e2e:isolated": "pnpm run test:e2e:isolated:account && pnpm run test:e2e:isolated:journey",
     "test:e2e:isolated:account": "playwright test e2e/isolated/account.spec.mjs --config=playwright.isolated.config.mjs",
     "test:e2e:isolated:journey": "playwright test e2e/isolated/journey.spec.mjs --config=playwright.isolated.config.mjs",
     "test:e2e:authenticated": "playwright test e2e/authenticated/pending.spec.mjs --config=playwright.authenticated.config.mjs",
