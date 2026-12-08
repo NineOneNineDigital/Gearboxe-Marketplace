@@ -298,6 +298,15 @@ This is local integration evidence, not hosted or CI signoff. Reservation
 cancellation, release/reactivation, stale proposal races, and scheduled follow-up
 still need separate signoff.
 
+A later December 8 fresh-backend journey passed 1/1 with additional public
+link checks. The moderator's Rejected state showed a generic unavailable page
+without title, VIN, or rejection status. After Sold, the anonymous direct link
+showed year/make/model and city/state, but no listing title, VIN, old photos, or
+message control. At a 390-pixel mobile width, the Sold fallback and similar-car
+link were visible; the link opened inventory with its empty-results message and
+Clear filters action. This covers Rejected and Sold in the isolated browser, not
+every inactive state or deleted-seller public access required by GBXMRKT-38.
+
 The isolated signed-webhook check passed against a separate disposable local
 backend on December 8. It generated a temporary signing secret and sent a
 synthetic Clerk `user.created` event to the real Convex HTTP route. An invalid

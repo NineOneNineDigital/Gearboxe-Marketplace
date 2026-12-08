@@ -194,6 +194,17 @@ test("verified seller submits a five-photo listing while draft and pending remai
     await dialog.getByRole("button", { name: "Reject listing" }).click();
     await expect(dialog.getByText("rejected", { exact: true }).first()).toBeVisible();
     checkpoint("moderator rejected with reason");
+    const rejectedPage = await browser.newPage();
+    try {
+      await rejectedPage.goto(`/vehicles/${id}`);
+      await expect(rejectedPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+      await expect(rejectedPage.getByText(title)).toHaveCount(0);
+      await expect(rejectedPage.getByText(vin)).toHaveCount(0);
+      await expect(rejectedPage.getByText("rejected", { exact: true })).toHaveCount(0);
+      checkpoint("rejected listing uses generic public fallback");
+    } finally {
+      await rejectedPage.close();
+    }
 
     await page.goto(`/myAccount/new-listing?edit=${id}`);
     await expect(page.getByText("Changes requested")).toBeVisible();
@@ -381,7 +392,19 @@ test("verified seller submits a five-photo listing while draft and pending remai
       await expect(soldPage.getByRole("heading", { name: "This car has sold" })).toBeVisible();
       await expect(soldPage.getByText(title)).toHaveCount(0);
       await expect(soldPage.getByText(vin)).toHaveCount(0);
-      await expect(soldPage.getByRole("link", { name: "Browse similar cars" })).toBeVisible();
+      await expect(soldPage.locator("main img")).toHaveCount(0);
+      await expect(soldPage.getByRole("link", { name: "Message seller" })).toHaveCount(0);
+      await expect(soldPage.getByText("2020 Honda Civic")).toBeVisible();
+      await expect(soldPage.getByText("Raleigh, NC")).toBeVisible();
+      const similarLink = soldPage.getByRole("link", { name: "Browse similar cars" });
+      await expect(similarLink).toBeVisible();
+      await soldPage.setViewportSize({ width: 390, height: 844 });
+      await expect(soldPage.getByRole("heading", { name: "This car has sold" })).toBeVisible();
+      await expect(similarLink).toBeVisible();
+      await similarLink.click();
+      await expect(soldPage).toHaveURL(/\/vehicles(?:\?|$)/);
+      await expect(soldPage.getByText("No vehicles match that search.")).toBeVisible();
+      await expect(soldPage.getByRole("button", { name: "Clear filters" })).toBeVisible();
       checkpoint("safe public sold fallback verified");
     } finally {
       await soldPage.close();
