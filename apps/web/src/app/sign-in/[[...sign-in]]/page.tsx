@@ -13,11 +13,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 type SignInResource = Awaited<ReturnType<NonNullable<ReturnType<typeof useSignIn>["signIn"]>["create"]>>;
-type SecondFactor = Exclude<NonNullable<SignInResource["supportedSecondFactors"]>[number], { strategy: "email_link" }>;
+type SecondFactor = Extract<NonNullable<SignInResource["supportedSecondFactors"]>[number],
+  { strategy: "totp" | "backup_code" | "phone_code" | "email_code" }>;
 const OAUTH_RETURN_KEY = "gearboxe-oauth-return";
 
 function codeFactors(attempt: SignInResource): SecondFactor[] {
-  return (attempt.supportedSecondFactors ?? []).filter((factor): factor is SecondFactor => factor.strategy !== "email_link");
+  return (attempt.supportedSecondFactors ?? []).filter((factor): factor is SecondFactor =>
+    factor.strategy === "totp" || factor.strategy === "backup_code" ||
+    factor.strategy === "phone_code" || factor.strategy === "email_code");
 }
 
 function factorLabel(factor: SecondFactor) {
