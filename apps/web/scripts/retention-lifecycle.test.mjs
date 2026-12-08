@@ -179,6 +179,24 @@ test("identity decision correction archives the previous decision and identical 
   assert.equal(f.tables.identityReviews[0].updatedAt, 3_000_000);
 });
 
+test("moderators cannot change identity or document decisions after account deletion", async t => {
+  const f = fixture(t);
+  const owner = f.tables.users.find(user => user._id === "owner");
+  owner.deletedAt = 500_000;
+  f.tables.identityReviews.push({ _id: "identity", userId: "owner", status: "verified", createdAt: 10, updatedAt: 20, reason: "Original decision" });
+  f.tables.ownershipDocuments.push({ _id: "document", userId: "owner", status: "pending", expiresAt: 2_000_000 });
+  await assert.rejects(trust.reviewIdentity._handler(f.ctx, {
+    reviewId: "identity", verified: false, reason: "Late correction",
+  }), /Review unavailable/);
+  await assert.rejects(trust.reviewDocument._handler(f.ctx, {
+    documentId: "document", verified: true, reason: "Late review",
+  }), /Document unavailable/);
+  assert.equal(f.tables.identityReviews[0].status, "verified");
+  assert.equal(f.tables.identityReviewHistory.length, 0);
+  assert.equal(f.tables.ownershipDocuments[0].status, "pending");
+  assert.equal(f.tables.adminAuditLog.length, 0);
+});
+
 test("retention lifecycle writes keep administrator authorization", async t => {
   const f = fixture(t);
   f.as("clerk-owner");

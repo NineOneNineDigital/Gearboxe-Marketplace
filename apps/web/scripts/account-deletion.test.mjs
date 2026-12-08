@@ -34,7 +34,7 @@ function fixture() {
   const owner = { _id: "owner", externalId: "clerk-owner", name: "Private Seller", email: "seller@example.com", phone: "919-555-0100", emailVerified: true, phoneVerified: true, role: "user", createdAt: 1, clerkCreatedAt: 1_700_000_000_000 };
   const vehicle = { _id: "vehicle", userId: "owner", status: "active", title: "Private car", make: "Honda", model: "Pilot", year: 2019, mileage: 100, price: 1000, photos: ["https://example.com/car.jpg"], media: [], description: "Private description", contactInfo: "private phone", vin: "PRIVATEVIN", location: { city: "Raleigh", state: "NC" }, createdAt: 1 };
   const wanted = { _id: "wanted", userId: "owner", status: "active", title: "Wanted family SUV", maxBudget: 28000, zip: "27601", area: "Raleigh, NC", make: "Honda", createdAt: 1 };
-  const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", emailVerified: true, role: "user" }, { _id: "outsider", externalId: "clerk-outsider", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], conversations: [], messages: [], photoRequests: [], photoRequestEntries: [], wantedConversations: [], wantedMessages: [], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], retentionHolds: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
+  const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", emailVerified: true, role: "user" }, { _id: "outsider", externalId: "clerk-outsider", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], conversations: [], messages: [], photoRequests: [], photoRequestEntries: [], wantedConversations: [], wantedMessages: [], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], ownershipDocuments: [], identityReviews: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], retentionHolds: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
   const scheduled = [];
   const deletedStorage = [];
   const query = table => {
@@ -87,6 +87,51 @@ test("Clerk deletion creates an idempotent scrubbed tombstone and delayed upsert
   assert.equal(f.owner.name, "Deleted account");
   assert.equal(await auth.getCurrentUser(f.ctx), null);
   await assert.rejects(auth.requireCurrentUser(f.ctx), /Authentication required/);
+});
+
+test("deleted accounts leave the moderation queue without discarding review evidence", async () => {
+  const f = fixture();
+  f.tables.identityReviews.push({ _id: "identity", userId: "owner", status: "pending", createdAt: 1, updatedAt: 1 });
+  for (let index = 0; index < 101; index++) f.tables.ownershipDocuments.push({
+    _id: `document-${String(index).padStart(3, "0")}`, userId: "owner", status: "pending",
+    storageId: `storage-${index}`, createdAt: 1, expiresAt: Date.now() + 30 * 86_400_000,
+  });
+  f.tables.ownershipDocuments.push({ _id: "verified-document", userId: "owner", status: "verified",
+    storageId: "verified-storage", createdAt: 1, expiresAt: Date.now() + 30 * 86_400_000 });
+  await users.deleteFromClerk._handler(f.ctx, { clerkUserId: "clerk-owner" });
+  let cursor = null;
+  for (let page = 0; page < 3; page++) {
+    await deletion.cleanup._handler(f.ctx, { userId: "owner", phase: "pendingTrustReviews", cursor });
+    const continuation = f.scheduled.at(-1)?.[2];
+    if (continuation?.phase !== "pendingTrustReviews") break;
+    cursor = continuation.cursor;
+  }
+  assert.equal(f.tables.identityReviews[0].status, "cancelled");
+  assert.equal(f.tables.ownershipDocuments.filter(row => row.status === "pending").length, 0);
+  assert.equal(f.tables.ownershipDocuments.filter(row => row.status === "cancelled").length, 101);
+  assert.equal(f.tables.ownershipDocuments.find(row => row._id === "verified-document").status, "verified");
+  assert.equal(f.tables.ownershipDocuments.length, 102);
+  await deletion.cleanup._handler(f.ctx, { userId: "owner", phase: "pendingTrustReviews", cursor: null });
+  assert.equal(f.tables.ownershipDocuments.filter(row => row.status === "cancelled").length, 101);
+});
+
+test("review queue backfill pages existing tombstones without scheduling live accounts", async () => {
+  const f = fixture();
+  for (let index = 0; index < 60; index++) f.tables.users.push({
+    _id: `live-${String(index).padStart(3, "0")}`, externalId: `clerk-live-${index}`, role: "user",
+  });
+  f.tables.users.push({ _id: "zz-deleted", externalId: "clerk-old-deleted", role: "user", deletedAt: 1 });
+  const first = await deletion.backfillPendingTrustReviews._handler(f.ctx, { cursor: null });
+  assert.equal(first.scanned, 50);
+  assert.equal(first.scheduled, 0);
+  assert.equal(first.isDone, false);
+  const continuation = f.scheduled.at(-1)?.[2];
+  assert.ok(continuation?.cursor);
+  const second = await deletion.backfillPendingTrustReviews._handler(f.ctx, continuation);
+  assert.equal(second.scanned, 14);
+  assert.equal(second.scheduled, 1);
+  assert.equal(second.isDone, true);
+  assert.deepEqual(f.scheduled.at(-1)?.[2], { userId: "zz-deleted", phase: "pendingTrustReviews", cursor: null });
 });
 
 test("delete-before-create webhook order leaves an unrevivable tombstone", async () => {

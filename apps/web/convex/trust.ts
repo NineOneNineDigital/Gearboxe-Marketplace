@@ -31,7 +31,7 @@ async function audit(ctx: MutationCtx, actorId: Id<"users">, action: string, rea
 }
 
 async function archiveIdentityDecision(ctx: MutationCtx, review: Doc<"identityReviews">, supersededAt: number) {
-  if (review.status === "pending") return;
+  if (review.status === "pending" || review.status === "cancelled") return;
   await ctx.db.insert("identityReviewHistory", {
     userId: review.userId, sourceReviewId: review._id, status: review.status,
     createdAt: review.createdAt, updatedAt: review.updatedAt,
@@ -405,7 +405,8 @@ export const reviewIdentity = mutation({
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
     const review = await ctx.db.get(args.reviewId);
-    if (!review)
+    const target = review ? await ctx.db.get(review.userId) : null;
+    if (!review || review.status === "cancelled" || !target || target.deletedAt !== undefined)
       throw new Error("Review unavailable");
     const reason = trustText(args.reason, "Review reason");
     const status = args.verified ? "verified" : "rejected";
@@ -426,7 +427,9 @@ export const reviewDocument = mutation({
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
     const document = await ctx.db.get(args.documentId);
-    if (!document || document.userId === admin._id || document.expiresAt <= Date.now())
+    const target = document ? await ctx.db.get(document.userId) : null;
+    if (!document || document.status === "cancelled" || !target || target.deletedAt !== undefined ||
+        document.userId === admin._id || document.expiresAt <= Date.now())
       throw new Error("Document unavailable");
     const reason = trustText(args.reason, "Review reason");
     const vehicle = document.vehicleId ? await ctx.db.get(document.vehicleId) : null;

@@ -2,7 +2,7 @@
 
 GBXMRKT-46: Clerk's `user.deleted` webhook now leaves a stable, scrubbed user tombstone. This keeps participant references intact and prevents an old session or a delayed Clerk upsert from restoring access. A delete event that arrives before a create event also creates a tombstone. Repeated delete events safely reschedule cleanup.
 
-Public listing, wanted-request, and comparison-link reads check the owner's tombstone immediately. A scheduled, paginated cleanup archives the owner's listings, closes any active offer cycle (including a reserved winner), removes listing media, scrubs the source wanted requests, deletes comparison links, marks pending seller photo selections stale, and removes saved searches, favorites, recent views, notifications, and email outbox recipient data. It also removes unused ownership upload leases, VIN decode and trust rate-limit records, blocks in either direction involving the deleted user (unless specifically held), and unattached private photo uploads. Deletion clears the user's copied suspension reason and the copied moderation reason on source wanted requests; separate safety and enforcement records follow their approved retention clocks. Private message text, wanted conversation snapshots, and photos already attached to messages stay accessible only to the surviving participant. In-flight private photo processing checks the tombstone before completing. New messages and offers involving the deleted user are rejected, and conversation views use “Deleted account.”
+Public listing, wanted-request, and comparison-link reads check the owner's tombstone immediately. A scheduled, paginated cleanup archives the owner's listings, closes any active offer cycle (including a reserved winner), removes listing media, scrubs the source wanted requests, deletes comparison links, marks pending seller photo selections stale, and removes saved searches, favorites, recent views, notifications, and email outbox recipient data. It also removes unused ownership upload leases, VIN decode and trust rate-limit records, blocks in either direction involving the deleted user (unless specifically held), and unattached private photo uploads. Pending identity and ownership-document reviews are cancelled in bounded pages so they leave the moderation queue; existing decisions and document objects keep their separate retention schedules. Moderator review actions also reject a deleted account before the cleanup page runs. Deletion clears the user's copied suspension reason and the copied moderation reason on source wanted requests; separate safety and enforcement records follow their approved retention clocks. Private message text, wanted conversation snapshots, and photos already attached to messages stay accessible only to the surviving participant. In-flight private photo processing checks the tombstone before completing. New messages and offers involving the deleted user are rejected, and conversation views use “Deleted account.”
 
 Email delivery checks the user's tombstone once when claiming an outbox row and again immediately before calling the provider. A deletion committed after that final check may still race with an in-flight provider call; provider cancellation cannot be guaranteed after submission.
 
@@ -79,5 +79,18 @@ pnpm --filter @gearboxe/web exec convex run --deployment-name <deployment-name> 
 ```
 
 The function refuses a missing or live account, writes `account_deletion_cleanup_restarted` to `adminAuditLog`, and schedules cleanup again from the first phase. The phases are repeatable; attached private conversation photos and preserved records are not deleted by a restart. Check the scheduled jobs and public projections afterward. Do not use the restart entry point to initiate an account deletion; the signed Clerk `user.deleted` webhook establishes the tombstone.
+
+After first deploying the pending-review cancellation phase, run the internal
+`accountDeletion:backfillPendingTrustReviews` mutation with `{ "cursor": null }`
+on the intended non-production deployment, then review its scheduled jobs and
+the moderation queue. It scans users in pages of 50 and schedules only already
+tombstoned users' review cleanup; a retry from a null cursor is safe. Each
+scheduled cleanup then continues through the remaining idempotent deletion
+phases, so monitor those jobs as well. This catches accounts deleted before the
+new phase existed and deletion chains that had already passed it. Repeat this
+rehearsal on the intended release candidate before Production rollout, then
+record the Production run and verify that no
+pending identity or ownership-document reviews remain for deleted users. Do
+not invoke this against Production before the release is approved.
 
 Local checks: `pnpm --filter @gearboxe/web typecheck` and `pnpm --filter @gearboxe/web exec node --experimental-strip-types --test scripts/account-deletion.test.mjs`.
