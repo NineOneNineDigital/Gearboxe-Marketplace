@@ -484,9 +484,27 @@ Active → Reserved; subsequent new requests and stale follow-up were denied,
 while seller reply/decline on the existing request stayed available. After
 `offers.submit` and seller acceptance, only the accepted buyer could open or
 follow up. The opposite simultaneous ordering and hosted private-projection
-check were not observed, so GBXMRKT-36 remains In Review. All three anonymous
-backends and their synthetic rows were removed, and temporary Clerk sessions
+check were not observed at that point, so GBXMRKT-36 stayed In Review. All three
+anonymous backends and their synthetic rows were removed, and temporary Clerk sessions
 were revoked; no shared Convex data or Clerk accounts changed.
+
+**December 8 reservation-first follow-up:** A fourth fresh disposable Convex
+backend exercised five grouped photo-request permission cases with tagged
+Clerk accounts and complete synthetic listings. A manual request had a real
+private PNG-to-WebP photo reply. A reserve and buyer follow-up were launched
+together with a deliberate barrier that let Active → Reserved commit first;
+the stale buyer follow-up then rejected without an entry, and a third buyer's
+new request also rejected. The seller could reply and decline the preexisting
+request. Participants could read the private entry/photo, an unrelated account
+and anonymous media fetch could not, and public listing data omitted the private
+note/photo ID. Manual Reserved → Active passed the five-photo readiness check
+and restored prior follow-up plus a fresh request. In a separate accepted-offer
+reservation, the accepted buyer could open and follow up while another buyer
+could not. Sold, Withdrawn, and expired/archived states denied new requests
+while seller decline and participant history remained. This establishes the
+opposite transaction order; it is a controlled commit barrier, not a second
+unbarriered network race. Sessions, backend, rows, and temporary fixtures were
+removed. Hosted visual/private UI was not exercised in this run.
 
 **December 8 reserved discovery follow-up:** A fresh disposable local Convex
 backend held three complete synthetic listings with five stored photo records
