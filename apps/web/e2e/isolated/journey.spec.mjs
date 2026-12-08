@@ -45,6 +45,14 @@ function checkpoint(label) {
 }
 
 async function withFixtureRole(role, operation) {
+  return withFixtureToken(role, async jwt => {
+    const client = new ConvexHttpClient(process.env.E2E_CONVEX_URL);
+    client.setAuth(jwt);
+    return operation(client);
+  });
+}
+
+async function withFixtureToken(role, operation) {
   const target = new URL(process.env.E2E_CONVEX_URL || "http://invalid");
   if (!process.env.CLERK_SECRET_KEY?.startsWith("sk_test_") ||
       process.env.E2E_ISOLATED_BACKEND !== "1" || process.env.E2E_TARGET_KIND !== "local" ||
@@ -62,9 +70,7 @@ async function withFixtureRole(role, operation) {
   const session = await clerk.sessions.createSession({ userId: user.id });
   try {
     const jwt = (await clerk.sessions.getToken(session.id, "convex", 60)).jwt;
-    const client = new ConvexHttpClient(process.env.E2E_CONVEX_URL);
-    client.setAuth(jwt);
-    return await operation(client);
+    return await operation(jwt);
   } finally {
     await clerk.sessions.revokeSession(session.id);
   }
@@ -387,6 +393,39 @@ test("verified seller submits a five-photo listing while draft and pending remai
     await expect(buyerPage.getByText(reply)).toBeVisible();
     checkpoint("seller reply received");
 
+    await buyerPage.getByLabel("Front", { exact: true }).check();
+    await buyerPage.getByRole("button", { name: "Send private photo request" }).click();
+    await expect(buyerPage.getByText("Your private photo request was sent to the seller.")).toBeVisible();
+    const photoConversation = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("conversations:getConversationByParticipants"), { vehicleId: id, otherUserId: sellerId }));
+    assert.ok(photoConversation, "Buyer conversation should exist for private photo request");
+    const photoRequest = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("photoRequests:listHistory"), {
+        conversationId: photoConversation._id, paginationOpts: { cursor: null, numItems: 10 },
+      }));
+    assert.equal(photoRequest.page.length, 1);
+    const requestId = photoRequest.page[0]._id;
+    await page.reload();
+    const photoReply = page.getByRole("textbox", { name: "Reply privately" });
+    await expect(photoReply).toBeVisible();
+    await photoReply.fill(`TEST ONLY private photo reply ${manifest.runId} ${suffix}`);
+    const privateSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#2d5c78"/><text x="24" y="90" fill="white" font-size="35">TEST ONLY private photo</text></svg>`;
+    const privateImage = await sharp(Buffer.from(privateSvg)).png().toBuffer();
+    await page.getByLabel("Private reply photos (optional, up to 10)").setInputFiles({
+      name: "test-private.png", mimeType: "image/png", buffer: privateImage,
+    });
+    await page.getByRole("button", { name: "Send reply", exact: true }).click();
+    await expect(page.getByText("Reply sent privately.")).toBeVisible();
+    await expect(buyerPage.getByRole("img", { name: "Private vehicle photo 1" })).toBeVisible();
+    const privateEntries = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("photoRequests:listEntries"), {
+        requestId, paginationOpts: { cursor: null, numItems: 10 },
+      }));
+    const privatePhotoId = privateEntries.page.find(entry => entry.kind === "reply")?.photoIds?.[0];
+    assert.ok(privatePhotoId, "Private seller reply should contain a photo");
+    const mediaUrl = `${process.env.E2E_CONVEX_SITE_URL}/photo-request-media/photo?id=${encodeURIComponent(privatePhotoId)}`;
+    checkpoint("buyer requested and rendered seller private photo");
+
     const unrelatedPage = await unrelatedContext.newPage();
     await signInMarketplace(unrelatedPage, credentials.unrelated);
     await unrelatedPage.goto(threadPath);
@@ -533,6 +572,31 @@ test("verified seller submits a five-photo listing while draft and pending remai
       await expect(buyerPage.getByText(reply)).toBeVisible();
       await expect(buyerPage.getByRole("textbox", { name: "Message" })).toBeDisabled();
       await expect(buyerPage.getByRole("button", { name: "Send message" })).toBeDisabled();
+      await expect(buyerPage.getByText("This participant deleted their account. The existing request history and private photos remain readable, but the conversation is read only.")).toBeVisible();
+      await expect(buyerPage.getByRole("img", { name: "Private vehicle photo 1" })).toBeVisible();
+      const renderedPhoto = buyerPage.getByRole("img", { name: "Private vehicle photo 1" });
+      await expect.poll(() => renderedPhoto.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+      await expect(buyerPage.getByRole("textbox", { name: "Reply privately" })).toHaveCount(0);
+      await expect(buyerPage.getByRole("button", { name: "Send private photo request" })).toHaveCount(0);
+      const survivorPhoto = await withFixtureToken("buyer-a", jwt => fetch(mediaUrl, {
+        headers: { Authorization: `Bearer ${jwt}` },
+      }));
+      assert.equal(survivorPhoto.status, 200);
+      assert.match(survivorPhoto.headers.get("content-type") ?? "", /^image\//);
+      assert.ok((await survivorPhoto.arrayBuffer()).byteLength > 0);
+      assert.equal((await fetch(mediaUrl)).status, 404);
+      const unrelatedPhoto = await withFixtureToken("unrelated", jwt => fetch(mediaUrl, {
+        headers: { Authorization: `Bearer ${jwt}` },
+      }));
+      assert.equal(unrelatedPhoto.status, 404);
+      await assert.rejects(withFixtureRole("buyer-a", client => client.mutation(
+        makeFunctionReference("photoRequests:followUp"), { requestId, content: "TEST ONLY forbidden follow-up" })),
+      /Photo request unavailable|Messaging unavailable|deleted/i);
+      await assert.rejects(withFixtureRole("unrelated", client => client.query(
+        makeFunctionReference("photoRequests:listEntries"), {
+          requestId, paginationOpts: { cursor: null, numItems: 10 },
+        })), /Photo request unavailable/);
+      checkpoint("survivor rendered private photo after seller deletion; writes and unrelated access denied");
       checkpoint("surviving buyer retains read-only conversation with deleted seller");
     } finally {
       await soldPage.close();

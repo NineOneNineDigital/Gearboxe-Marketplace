@@ -314,9 +314,24 @@ changed to generic unavailable and stopped showing the Sold summary. This
 checks public revocation after a local tombstone. A later fresh-backend run
 also verified the surviving buyer could read the original inquiry and reply
 under “Deleted account” while the message input and Send action were disabled.
-Actual signed Clerk-to-hosted deletion delivery, private photo-request survivor
-history, and hosted deletion still need separate signoff. The disposable
+Actual signed Clerk-to-hosted deletion delivery and hosted deletion still need
+separate signoff. The disposable
 backends were stopped and removed.
+
+On December 8, a fresh disposable local backend passed the full journey with a
+listing-linked private photo request added before the tagged seller's local
+deletion. The verified buyer requested a view, the seller replied with a
+processed synthetic private image, and the buyer rendered it. After seller
+deletion, the buyer's conversation and request history remained readable, the
+image loaded in the browser and by authenticated media GET, and the message and
+photo-request write controls were unavailable. A direct follow-up mutation was
+denied. Anonymous and unrelated media GETs returned 404; an unrelated account
+could not query request entries. The public Sold summary was revoked by seller
+deletion. This run used existing tagged development Clerk fixtures and temporary
+sessions against only the disposable local Convex backend; the backend state
+was removed. It does not cover deleting an active listing, the opposite
+participant direction, shared development or hosted delivery, or cleanup of
+private media when both participants delete.
 
 Another fresh-backend run passed the ordered account and full journey checks
 after adding Withdrawn and moderation-removed public link assertions. The
