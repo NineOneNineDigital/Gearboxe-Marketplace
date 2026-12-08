@@ -552,6 +552,19 @@ URL, then independently reviewed and pushed to PR #36. The temporary early
 return was removed with the worktree. This focused pass does not establish a
 green full offer/Sold/deletion journey or hosted HTTPS image rendering.
 
+At PR #36 head `208e896c`, a subsequent fresh disposable anonymous Convex run
+passed the complete guarded local browser sequence once: tagged account test
+1/1 and seller, moderation, buyer, private-photo selection/approval, offer,
+Sold, and deletion journey 1/1 in about 1.3 minutes. The test used five tagged
+development Clerk users, actual browser and Convex routes, and no shared
+backend writes. The safe failure report was empty. The backend, sessions,
+temporary worktree, and test artifacts were removed, and the PR branch stayed
+clean. This supersedes the earlier local full-journey timeout as current-head
+local evidence, while the earlier failure remains a reliability observation.
+The public gallery deliberately displays its fallback for disposable HTTP
+storage URLs; actual hosted HTTPS rendering and signed Clerk webhook delivery
+remain unverified. The protected GitHub browser CI gate has not run.
+
 **December 8 reserved discovery follow-up:** A fresh disposable local Convex
 backend held three complete synthetic listings with five stored photo records
 each. Anonymous nationwide search returned all three. Raleigh 50-mile search

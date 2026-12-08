@@ -31,8 +31,8 @@ and CI checks do not establish a running retention job, active policy gate, or
 production release.
 
 Draft [PR #36](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/pull/36)
-at `987245f8` has passing [repository checks](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/48046476278)
-and a passing [secret-free anonymous Convex probe](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/48046476293).
+at `208e896c` has passing [repository checks](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/48050323493)
+and a passing [secret-free anonymous Convex probe](https://github.com/NineOneNineDigital/Gearboxe-Marketplace/actions/runs/48050323541).
 Fresh disposable local browser runs verified seller-to-buyer flow, private
 photo rendering for the surviving buyer after seller deletion, and removal of
 an Active listing from public URL/search/SEO surfaces. The branch now waits for
@@ -41,13 +41,13 @@ before test secrets enter the CI job. The protected `dev`-push
 browser job has not run: its development-only Clerk/fixture secrets are not in
 the restricted GitHub environment and the PR has not been merged. These local
 results do not prove hosted Clerk deletion delivery or Production readiness.
-The newly extended private-photo moderation browser path passed its own
-selection/approval checkpoints in one local run, but the full ordered run timed
-out afterward; a later bounded run timed out earlier on listing navigation.
-The complete updated browser suite is not green. A disposable merge of this
-head with PR #18 `86717feb` had no conflicts and passed combined lint, types,
-436 web tests, six design-token tests, and both CI-fixture builds; it was not
-deployed.
+After earlier local timeouts, a fresh disposable run at `208e896c` passed the
+account test and the complete seller, moderator, buyer, photo moderation,
+offer, Sold, and deletion browser journey once. The selected public image still
+needs a hosted HTTPS render check; local HTTP storage deliberately shows the
+gallery fallback. A prior disposable merge of PR #36 `987245f8` with PR #18
+`86717feb` had no conflicts and passed combined lint, types, 436 web tests,
+six design-token tests, and both CI-fixture builds; neither PR was deployed.
 
 The December 8 production dependency audit of the current lockfile reported
 zero critical and zero high advisories across 222 production dependencies. One
