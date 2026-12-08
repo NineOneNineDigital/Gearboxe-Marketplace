@@ -312,8 +312,9 @@ checkpoints for three days, not Playwright DOM, screenshots, raw logs or fixture
 files. The anonymous backend and temporary credential files are removed when
 the job exits; the runner is ephemeral.
 
-Before this job can run, create the GitHub environment `isolated-e2e`, restrict
-its deployment branch to `dev`, and add these **environment** secrets from the
+The empty GitHub environment `isolated-e2e` was created on December 8 and its
+deployment branch policy was verified as `dev` only. It has no secrets. Before
+the job can run, add these **environment** secrets from the
 approved development Clerk fixture set: `GBX_E2E_CLERK_SECRET_KEY`,
 `GBX_E2E_CLERK_PUBLISHABLE_KEY`, `GBX_E2E_FIXTURE_MANIFEST_B64`, and
 `GBX_E2E_CREDENTIALS_B64`. The latter two are base64-encoded JSON files; the
