@@ -32,6 +32,7 @@ for (const key of ["CONVEX_DEPLOY_KEY", "CONVEX_DEPLOYMENT", "CONVEX_SELF_HOSTED
 for (const [name, value] of [
   ["CLERK_JWT_ISSUER_DOMAIN", `https://${issuer}`],
   ["APP_URL", "http://localhost:3105"],
+  ["ADMIN_PORTAL_URL", "http://localhost:3002"],
   ["OFFERS_ENABLED", "true"],
 ]) {
   const result = spawnSync("pnpm", ["exec", "convex", "env", "set", name, value],

@@ -142,7 +142,8 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
   if (process.env.E2E_ISOLATED_OFFERS !== "true") {
     throw new Error("Set E2E_ISOLATED_OFFERS=true and enable OFFERS_ENABLED on the disposable local backend");
   }
-  test.setTimeout(360_000);
+  // This ordered journey includes a second browser-side moderation round trip.
+  test.setTimeout(540_000);
   const suffix = randomUUID().replaceAll("-", "").slice(0, 11).toUpperCase();
   const title = `TEST ONLY Isolated Draft ${manifest.runId} ${suffix}`;
   const vin = `1GTEST${suffix}`;
@@ -413,9 +414,12 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
     await photoReply.fill(`TEST ONLY private photo reply ${manifest.runId} ${suffix}`);
     const privateSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#2d5c78"/><text x="24" y="90" fill="white" font-size="35">TEST ONLY private photo</text></svg>`;
     const privateImage = await sharp(Buffer.from(privateSvg)).png().toBuffer();
-    await page.getByLabel("Private reply photos (optional, up to 10)").setInputFiles({
-      name: "test-private.png", mimeType: "image/png", buffer: privateImage,
-    });
+    const unselectedSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#725c44"/><text x="24" y="90" fill="white" font-size="35">TEST ONLY unselected photo</text></svg>`;
+    const unselectedImage = await sharp(Buffer.from(unselectedSvg)).png().toBuffer();
+    await page.getByLabel("Private reply photos (optional, up to 10)").setInputFiles([
+      { name: "test-private.png", mimeType: "image/png", buffer: privateImage },
+      { name: "test-unselected.png", mimeType: "image/png", buffer: unselectedImage },
+    ]);
     await page.getByRole("button", { name: "Send reply", exact: true }).click();
     await expect(page.getByText("Reply sent privately.")).toBeVisible();
     await expect(buyerPage.getByRole("img", { name: "Private vehicle photo 1" })).toBeVisible();
@@ -423,10 +427,95 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
       makeFunctionReference("photoRequests:listEntries"), {
         requestId, paginationOpts: { cursor: null, numItems: 10 },
       }));
-    const privatePhotoId = privateEntries.page.find(entry => entry.kind === "reply")?.photoIds?.[0];
+    const privatePhotoIds = privateEntries.page.find(entry => entry.kind === "reply")?.photoIds ?? [];
+    assert.equal(privatePhotoIds.length, 2, "Private seller reply should contain two photos");
+    const [privatePhotoId, unselectedPhotoId] = privatePhotoIds;
     assert.ok(privatePhotoId, "Private seller reply should contain a photo");
     const mediaUrl = `${process.env.E2E_CONVEX_SITE_URL}/photo-request-media/photo?id=${encodeURIComponent(privatePhotoId)}`;
     checkpoint("buyer requested and rendered seller private photo");
+
+    const publicBeforeSelection = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("vehicles:getPublicVehicleById"), { id }));
+    assert.ok(publicBeforeSelection, "Approved listing should remain public during photo review");
+    const publicPhotoCount = publicBeforeSelection.photos.length;
+    const photoList = page.getByRole("list", { name: "Private reply photos" }).first();
+    await expect(photoList.getByRole("listitem")).toHaveCount(2);
+    const selectedPhoto = photoList.getByRole("listitem").first();
+    await selectedPhoto.getByRole("button", { name: "Select for public review" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Add a caption before selecting" })).toBeVisible();
+    const publicCaption = `TEST ONLY selected photo ${manifest.runId} ${suffix}`;
+    await selectedPhoto.getByRole("textbox", { name: "Caption for public listing" }).fill(publicCaption);
+    await selectedPhoto.getByRole("button", { name: "Select for public review" }).click();
+    await expect(page.getByText("Photo submitted for independent review. It remains private until approved.")).toBeVisible();
+    await expect(selectedPhoto.getByText("pending", { exact: true })).toBeVisible();
+    const publicWhilePending = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("vehicles:getPublicVehicleById"), { id }));
+    assert.equal(publicWhilePending?.photos.length, publicPhotoCount);
+    assert.equal(publicWhilePending?.photoCaptions.includes(publicCaption), false);
+    checkpoint("seller selected one private photo while approved listing stayed live");
+
+    const photoReviewContext = await browser.newContext();
+    try {
+      const reviewPage = await photoReviewContext.newPage();
+      await reviewPage.goto("http://localhost:3002/sign-in");
+      await reviewPage.getByRole("textbox", { name: "Email address" }).fill(credentials.moderator.email);
+      await reviewPage.getByRole("textbox", { name: "Password" }).fill(credentials.moderator.password);
+      await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(reviewPage).toHaveURL(/localhost:3002\/(?:admin)?(?:\?|$)/);
+      await reviewPage.goto("http://localhost:3002/admin/photo-reviews");
+      await expect(reviewPage.getByRole("heading", { name: "Selected photo reviews" })).toBeVisible();
+      const reviewCard = reviewPage.locator("section").filter({ hasText: title }).filter({ hasText: publicCaption });
+      await expect(reviewCard).toBeVisible();
+      await reviewCard.getByRole("button", { name: "View private photo" }).click();
+      const moderatorPhoto = reviewCard.getByRole("img", { name: "Seller-selected private reply photo for moderation" });
+      await expect(moderatorPhoto).toBeVisible();
+      await expect.poll(() => moderatorPhoto.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+      await reviewCard.getByRole("button", { name: "Approve public addition" }).click();
+      await expect(reviewPage.getByText("Photo approved and added to the public listing.")).toBeVisible();
+    } finally {
+      await photoReviewContext.close();
+    }
+    const publicAfterApproval = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("vehicles:getPublicVehicleById"), { id }));
+    assert.equal(publicAfterApproval?.photos.length, publicPhotoCount + 1);
+    assert.equal(publicAfterApproval?.photoCaptions.filter(caption => caption === publicCaption).length, 1);
+    assert.equal(JSON.stringify(publicAfterApproval).includes(privatePhotoId), false);
+    assert.equal(JSON.stringify(publicAfterApproval).includes(unselectedPhotoId), false);
+    const addedPhotoUrl = publicAfterApproval.photos.at(-1);
+    assert.ok(addedPhotoUrl, "Approved photo should have a public URL");
+    const publicPhotoPage = await browser.newPage();
+    try {
+      await publicPhotoPage.goto(`/vehicles/${id}`);
+      await publicPhotoPage.getByRole("button", { name: `Show photo ${publicPhotoCount + 1}` }).click();
+      await expect(publicPhotoPage.getByText(publicCaption)).toBeVisible();
+      const publicUrl = new URL(addedPhotoUrl);
+      if (publicUrl.protocol === "http:" && publicUrl.origin === process.env.E2E_CONVEX_SITE_URL &&
+          publicUrl.pathname.startsWith("/api/storage/")) {
+        // The disposable backend serves HTTP. The product deliberately renders
+        // its unavailable fallback for non-HTTPS public images.
+        await expect(publicPhotoPage.getByText(/This photo couldn.t be loaded/)).toBeVisible();
+        const storedPhoto = await fetch(addedPhotoUrl);
+        assert.equal(storedPhoto.status, 200);
+        assert.match(storedPhoto.headers.get("content-type") ?? "", /^image\//);
+        assert.ok((await storedPhoto.arrayBuffer()).byteLength > 0);
+      } else {
+        assert.equal(publicUrl.protocol, "https:", "Unexpected public photo origin");
+        const publishedImage = publicPhotoPage.getByRole("img", { name: publicCaption }).first();
+        await expect(publishedImage).toBeVisible();
+        await expect.poll(() => publishedImage.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+      }
+    } finally {
+      await publicPhotoPage.close();
+    }
+    const unselectedUrl = `${process.env.E2E_CONVEX_SITE_URL}/photo-request-media/photo?id=${encodeURIComponent(unselectedPhotoId)}`;
+    assert.equal((await fetch(unselectedUrl)).status, 404);
+    assert.equal((await withFixtureToken("buyer-a", jwt => fetch(unselectedUrl, {
+      headers: { Authorization: `Bearer ${jwt}` },
+    }))).status, 200);
+    assert.equal((await withFixtureToken("unrelated", jwt => fetch(unselectedUrl, {
+      headers: { Authorization: `Bearer ${jwt}` },
+    }))).status, 404);
+    checkpoint("independent moderator approved one public addition; other photo stayed private");
 
     const unrelatedPage = await unrelatedContext.newPage();
     await signInMarketplace(unrelatedPage, credentials.unrelated);
