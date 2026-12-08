@@ -250,15 +250,20 @@ test("verified paid observation sets a conservative clock once; unknown legacy r
   t.mock.method(Date, "now", () => clock);
   const f = fixture();
   f.tables.eventPayments = []; f.tables.registrations = [];
-  Object.assign(f.tables.eventReservations[0], { status: "held", amount: 4900, currency: "usd", registrationId: undefined });
-  Object.assign(f.tables.events[0], { date: now + 86400000, capacity: 1, name: "Event" });
+  Object.assign(f.tables.eventReservations[0], { status: "held", amount: 4900, currency: "usd", registrationId: undefined, lastError: "transient checkout timeout" });
+  Object.assign(f.tables.events[0], { date: now + 86400000, endsAt: now + 2 * 86400000, capacity: 1, name: "Event" });
   f.tables.eventInventories = [{ _id: "inventory", eventId: "event", held: 1, confirmed: 0 }];
   f.tables.users = [{ _id: "buyer", name: "Buyer", notificationPreferences: { emailEnabled: false } }];
   f.tables.vehicles = [{ _id: "car", userId: "buyer", status: "approved" }];
   const args = { reservationId: "reservation", stripeSessionId: "cs_test", stripePaymentId: "pi_test", amount: 4900, currency: "usd", qrCodeData: "qr" };
   await bookings.recordPayment._handler(f.ctx, args);
   assert.equal(f.tables.eventPayments[0].finalTransactionAt, now);
-  clock += 86400000;
+  assert.equal(f.tables.eventReservations[0].lastError, undefined, "confirmed payment resolves the old hold error");
+  clock = at("2037-01-01T00:00:00Z");
+  await f.run("registrations");
+  await f.run("reservations");
+  assert.equal(f.tables.eventReservations[0].customerEmail, undefined, "stale hold error no longer blocks one-year PII cleanup");
+  clock = now + 86400000;
   await bookings.recordPayment._handler(f.ctx, args);
   assert.equal(f.tables.eventPayments[0].finalTransactionAt, now);
   delete f.tables.eventPayments[0].finalTransactionAt;
@@ -271,14 +276,38 @@ test("only confirmed refund success advances the clock; pending, stale and dupli
   t.mock.method(Date, "now", () => clock);
   const f = fixture(); f.tables.registrations = []; f.tables.eventReservations = [];
   const row = f.tables.eventPayments[0]; const original = row.finalTransactionAt;
-  Object.assign(row, { registrationId: undefined, status: "refund_processing", leaseToken: "lease" });
+  Object.assign(row, { registrationId: undefined, status: "refund_processing", leaseToken: "lease", lastError: "previous refund timeout" });
   const args = { paymentRecordId: "payment", stripeRefundId: "re_test", status: "succeeded", leaseToken: "stale" };
   await bookings.completeRefund._handler(f.ctx, args); assert.equal(row.finalTransactionAt, original);
   await bookings.completeRefund._handler(f.ctx, { ...args, leaseToken: "lease", status: "pending" }); assert.equal(row.finalTransactionAt, original);
+  assert.equal(row.lastError, "previous refund timeout", "pending refund keeps its reconciliation history");
   Object.assign(row, { status: "refund_processing", leaseToken: "lease" });
   await bookings.completeRefund._handler(f.ctx, { ...args, leaseToken: "lease" }); assert.equal(row.finalTransactionAt, now);
+  assert.equal(row.lastError, undefined, "successful refund resolves the previous error");
   clock += 86400000;
   await bookings.completeRefund._handler(f.ctx, { ...args, leaseToken: "lease" }); assert.equal(row.finalTransactionAt, now);
+});
+
+test("successful refund clears stale payment and reservation errors before one-year PII cleanup", async t => {
+  t.mock.method(Date, "now", () => now);
+  const f = fixture();
+  f.tables.eventInventories = [{ _id: "inventory", eventId: "event", held: 0, confirmed: 1 }];
+  f.tables.users = [{ _id: "buyer", email: "private@example.com", notificationPreferences: { emailEnabled: false } }];
+  Object.assign(f.tables.registrations[0], { paymentStatus: "refund_pending" });
+  Object.assign(f.tables.eventPayments[0], { status: "refund_processing", leaseToken: "lease", lastError: "previous refund timeout" });
+  Object.assign(f.tables.eventReservations[0], { lastError: "previous checkout timeout" });
+  await bookings.completeRefund._handler(f.ctx, {
+    paymentRecordId: "payment", stripeRefundId: "re_test", status: "succeeded", leaseToken: "lease",
+  });
+  assert.equal(f.tables.eventPayments[0].status, "refunded");
+  assert.equal(f.tables.eventPayments[0].lastError, undefined);
+  assert.equal(f.tables.eventReservations[0].status, "refunded");
+  assert.equal(f.tables.eventReservations[0].lastError, undefined);
+  await f.run("registrations");
+  await f.run("reservations");
+  assert.equal(f.tables.registrations.length, 0);
+  assert.equal(f.tables.eventReservations[0].customerEmail, undefined);
+  assert.equal(f.tables.eventPayments.length, 1, "financial record keeps its independent seven-year clock");
 });
 
 test("verified legacy migration uses observation time and never its old creation timestamp", async t => {

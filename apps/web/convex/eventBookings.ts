@@ -138,7 +138,7 @@ export const recordPayment = internalMutation({ args: { reservationId: v.id("eve
   }
   const registrationId = await ctx.db.insert("registrations", { eventId: reservation.eventId, vehicleId: reservation.vehicleId, userId: reservation.userId, reservationId: reservation._id, paymentRecordId, stripePaymentId: args.stripePaymentId, stripeCustomerId: args.stripeCustomerId, receiptUrl: args.receiptUrl, paymentStatus: "completed", qrCodeData: args.qrCodeData, checkedIn: false, rosterSearch: rosterSearchText(user.name ?? "", `${vehicle.year ?? ""} ${vehicle.make ?? ""} ${vehicle.model ?? ""}`), createdAt: now });
   await ctx.db.patch(paymentRecordId, { registrationId });
-  await ctx.db.patch(reservation._id, { status: "paid", registrationId, stripeSessionId: args.stripeSessionId, stripeCustomerId: args.stripeCustomerId, updatedAt: now, checkoutUrl: undefined });
+  await ctx.db.patch(reservation._id, { status: "paid", registrationId, stripeSessionId: args.stripeSessionId, stripeCustomerId: args.stripeCustomerId, lastError: undefined, updatedAt: now, checkoutUrl: undefined });
   await ctx.db.patch(counter._id, { held: Math.max(0, counter.held - 1), confirmed: counter.confirmed + 1 });
   await enqueueNotification(ctx, { userId: reservation.userId, category: "events", kind: "event_payment", message: `Your registration for ${event.name} is confirmed. View your receipt and admission details.`, vehicleId: reservation.vehicleId, registrationId, link: "/myAccount/registrations", dedupeKey: `payment:${registrationId}` });
   return { registrationId, paymentRecordId, refundRequired: false };
@@ -172,7 +172,7 @@ export const completeRefund = internalMutation({ args: { paymentRecordId: v.id("
   const row = await ctx.db.get(args.paymentRecordId); if (!row || row.status !== "refund_processing" || row.leaseToken !== args.leaseToken) return;
   const now = Date.now(); const succeeded = args.status === "succeeded";
   // Refund creation can precede settlement. Only the first successful provider observation starts this clock.
-  await ctx.db.patch(row._id, { finalTransactionAt: succeeded ? now : row.finalTransactionAt, stripeRefundId: args.stripeRefundId, refundStatus: args.status, refundAmount: succeeded ? row.amount : undefined, status: succeeded ? "refunded" : ["failed", "canceled"].includes(args.status) ? "refund_failed" : "refund_pending", nextAttemptAt: now + 60_000, updatedAt: now, leaseToken: undefined, leaseExpiresAt: undefined });
+  await ctx.db.patch(row._id, { finalTransactionAt: succeeded ? now : row.finalTransactionAt, stripeRefundId: args.stripeRefundId, refundStatus: args.status, refundAmount: succeeded ? row.amount : undefined, status: succeeded ? "refunded" : ["failed", "canceled"].includes(args.status) ? "refund_failed" : "refund_pending", lastError: succeeded ? undefined : row.lastError, nextAttemptAt: now + 60_000, updatedAt: now, leaseToken: undefined, leaseExpiresAt: undefined });
   if (!succeeded) return;
   if (row.registrationId) {
     const registration = await ctx.db.get(row.registrationId);
@@ -185,7 +185,7 @@ export const completeRefund = internalMutation({ args: { paymentRecordId: v.id("
   const reservation = await ctx.db.get(row.reservationId);
   if (reservation && (!reservation.stripeSessionId || reservation.stripeSessionId === row.stripeSessionId) && ((reservation.status === "refund_pending" && !reservation.registrationId) || reservation.status === "held" || (reservation.status === "paid" && reservation.registrationId === row.registrationId))) {
     if (reservation.status === "held" || (reservation.status === "refund_pending" && !reservation.registrationId)) { const counter = await ensureInventory(ctx, row.eventId); await ctx.db.patch(counter._id, { held: Math.max(0, counter.held - 1) }); }
-    await ctx.db.patch(reservation._id, { status: "refunded", updatedAt: now, checkoutUrl: undefined });
+    await ctx.db.patch(reservation._id, { status: "refunded", lastError: undefined, updatedAt: now, checkoutUrl: undefined });
   }
   await ctx.scheduler.runAfter(0, internal.eventWaitlist.promote, { eventId: row.eventId });
   await enqueueNotification(ctx, { userId: row.userId, category: "events", kind: "event_refund", message: "Your event payment was refunded. View the payment details in your registrations.", link: "/myAccount/registrations", dedupeKey: `refund:${row._id}` });
