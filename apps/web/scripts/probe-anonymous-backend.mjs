@@ -39,7 +39,10 @@ if (phase === "configure") {
   cli(["env", "set", "APP_URL", "http://localhost:3105"]);
   console.log("Configured anonymous local Convex probe backend");
 } else if (phase === "verify") {
-  const readRows = () => JSON.parse(cli(["data", "discoveryCounters", "--limit", "2", "--format", "jsonArray"]));
+  const readRows = () => {
+    const output = cli(["data", "discoveryCounters", "--limit", "2", "--format", "jsonArray"]);
+    return output ? JSON.parse(output) : [];
+  };
   assert.deepEqual(readRows(), [], "Anonymous probe requires an empty local counter table");
   const directory = mkdtempSync(join(tmpdir(), "gearboxe-anonymous-probe-"));
   const file = join(directory, "counters.json");
