@@ -259,6 +259,39 @@ test("verified seller submits a five-photo listing while draft and pending remai
     await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
     await expect(publicPage.getByText(vin)).toBeVisible();
     checkpoint("public inventory discovery and VIN verified");
+
+    await withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("vehicles:changeVehicleStatus"), { id, status: "withdrawn" }));
+    await publicPage.goto(`/vehicles/${id}`);
+    await expect(publicPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+    await expect(publicPage.getByText(title)).toHaveCount(0);
+    await expect(publicPage.getByText(vin)).toHaveCount(0);
+    await expect(publicPage.getByText("withdrawn", { exact: true })).toHaveCount(0);
+    checkpoint("withdrawn listing uses generic public fallback");
+    await withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("vehicles:changeVehicleStatus"), { id, status: "draft" }));
+    await withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("vehicles:changeVehicleStatus"), { id, status: "pending" }));
+    await withFixtureRole("moderator", client => client.mutation(
+      makeFunctionReference("vehicles:approveVehicle"), { id }));
+    await publicPage.reload();
+    await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
+
+    await withFixtureRole("moderator", client => client.mutation(
+      makeFunctionReference("trust:takedownListing"), { vehicleId: id, reason: "false_information" }));
+    await publicPage.goto(`/vehicles/${id}`);
+    await expect(publicPage.getByRole("heading", { name: "Listing unavailable" })).toBeVisible();
+    await expect(publicPage.getByText(title)).toHaveCount(0);
+    await expect(publicPage.getByText(vin)).toHaveCount(0);
+    await expect(publicPage.getByText("removed", { exact: true })).toHaveCount(0);
+    checkpoint("moderation removal uses generic public fallback");
+    await withFixtureRole("moderator", client => client.mutation(
+      makeFunctionReference("trust:restoreListing"), { vehicleId: id, reason: "TEST ONLY restore after public fallback check" }));
+    await withFixtureRole("moderator", client => client.mutation(
+      makeFunctionReference("vehicles:approveVehicle"), { id }));
+    await publicPage.reload();
+    await expect(publicPage.getByRole("heading", { name: title })).toBeVisible();
+    checkpoint("restored listing public after review");
   } finally {
     await publicListing.close();
   }
