@@ -80,3 +80,17 @@ test("wanted board is publicly reachable and links to posting", async ({ page })
   await expect(page).toHaveURL(/\/sign-in\?next=%2FmyAccount%2Fmy-requests$/);
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`password recovery link opens a working form at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/sign-in");
+    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await expect(page).toHaveURL(/\/forgot-password$/);
+    await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send reset code" })).toBeVisible();
+    await page.getByRole("link", { name: "Back to sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  });
+}
