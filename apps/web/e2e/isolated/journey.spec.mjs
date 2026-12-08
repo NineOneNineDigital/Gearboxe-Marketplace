@@ -147,8 +147,77 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
   const suffix = randomUUID().replaceAll("-", "").slice(0, 11).toUpperCase();
   const title = `TEST ONLY Isolated Draft ${manifest.runId} ${suffix}`;
   const vin = `1GTEST${suffix}`;
+  const wantedTitle = `TEST ONLY Wanted Civic ${manifest.runId} ${suffix}`;
+  const wantedBuyer = await browser.newContext();
+  let wantedRequestId;
+  let wantedThreadPath;
+  let wantedPhotoId;
+  try {
+    const buyerWantedPage = await wantedBuyer.newPage();
+    await signInMarketplace(buyerWantedPage, credentials["buyer-a"]);
+    await buyerWantedPage.goto("/myAccount/my-requests");
+    await buyerWantedPage.getByRole("textbox", { name: "Title *" }).fill(wantedTitle);
+    await buyerWantedPage.getByRole("spinbutton", { name: "Maximum budget, USD *" }).fill("16000");
+    await buyerWantedPage.getByRole("textbox", { name: "Private ZIP code *" }).fill("27601");
+    await buyerWantedPage.getByRole("textbox", { name: "Make" }).fill("Honda");
+    await buyerWantedPage.getByRole("textbox", { name: "Model" }).fill("Civic");
+    await buyerWantedPage.getByRole("spinbutton", { name: "Maximum mileage" }).fill("40000");
+    await buyerWantedPage.getByRole("button", { name: "Post request" }).click();
+    await expect(buyerWantedPage.getByText("Your request is live.")).toBeVisible();
+    const wantedRequests = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("wanted:mine"), {}));
+    wantedRequestId = wantedRequests.current.find(request => request.title === wantedTitle)?._id;
+    assert.ok(wantedRequestId, "Tagged wanted request should be active");
+    checkpoint("buyer posted wanted request with private ZIP");
+  } finally {
+    await wantedBuyer.close();
+  }
   await signInMarketplace(page, credentials.seller);
   checkpoint("seller authenticated");
+
+  await page.goto("/wanted");
+  const wantedCard = page.locator(`#request-${wantedRequestId}`);
+  await expect(wantedCard).toBeVisible();
+  await expect(wantedCard.getByText("27601")).toHaveCount(0);
+  await wantedCard.getByRole("button", { name: "Respond privately" }).click();
+  const wantedForm = wantedCard.getByRole("form", { name: `Respond to ${wantedTitle}` });
+  await expect(wantedForm.getByText("You can respond without publishing a listing.")).toBeVisible();
+  await expect(wantedForm.getByLabel("Autofill from one of your approved listings")).toHaveCount(0);
+  await wantedForm.getByRole("spinbutton", { name: "Year *" }).fill("2020");
+  await wantedForm.getByRole("textbox", { name: "Make *" }).fill("Honda");
+  await wantedForm.getByRole("textbox", { name: "Model *" }).fill("Civic");
+  await wantedForm.getByRole("spinbutton", { name: "Asking price, USD *" }).fill("18000");
+  await wantedForm.getByRole("spinbutton", { name: "Approximate mileage *" }).fill("45000");
+  await wantedForm.getByRole("textbox", { name: "City *" }).fill("Raleigh");
+  await wantedForm.getByRole("textbox", { name: "State *" }).fill("NC");
+  await expect(wantedForm.getByText(/Check your .* against this buyer.s request/)).toBeVisible();
+  const wantedReply = `TEST ONLY vehicle exceeds the buyer budget and mileage ${manifest.runId} ${suffix}`;
+  await wantedForm.getByRole("textbox", { name: "Short message *" }).fill(wantedReply);
+  const wantedSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#3b617f"/><text x="24" y="90" fill="white" font-size="35">TEST ONLY wanted photo</text></svg>`;
+  await wantedForm.getByLabel("Private photos (optional, up to 10)").setInputFiles({
+    name: "test-wanted-private.png", mimeType: "image/png", buffer: await sharp(Buffer.from(wantedSvg)).png().toBuffer(),
+  });
+  await expect(wantedForm.getByRole("img", { name: "Selected photo 1: test-wanted-private.png" })).toBeVisible();
+  await wantedForm.getByRole("button", { name: "Send private response" }).click();
+  await expect(page).toHaveURL(/\/myAccount\/wanted-messages\/[^/]+$/);
+  wantedThreadPath = new URL(page.url()).pathname;
+  await expect(page.getByText(wantedReply)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Private vehicle photo 1" })).toBeVisible();
+  const wantedMessages = await withFixtureRole("buyer-a", client => client.query(
+    makeFunctionReference("wantedConversations:listMessages"), {
+      conversationId: wantedThreadPath.split("/").at(-1), paginationOpts: { cursor: null, numItems: 10 },
+    }));
+  wantedPhotoId = wantedMessages.page[0]?.photoIds[0];
+  assert.ok(wantedPhotoId, "Wanted response should attach its private photo");
+  const wantedMediaUrl = `${process.env.E2E_CONVEX_SITE_URL}/wanted-media/photo?id=${encodeURIComponent(wantedPhotoId)}`;
+  assert.equal((await fetch(wantedMediaUrl)).status, 404);
+  assert.equal((await withFixtureToken("unrelated", jwt => fetch(wantedMediaUrl, {
+    headers: { Authorization: `Bearer ${jwt}` },
+  }))).status, 404);
+  assert.equal((await withFixtureToken("buyer-a", jwt => fetch(wantedMediaUrl, {
+    headers: { Authorization: `Bearer ${jwt}` },
+  }))).status, 200);
+  checkpoint("unlisted seller replied with private photo and mismatch prompt; unrelated access denied");
 
   await page.goto("/myAccount/new-listing");
   await expect(page.getByRole("heading", { name: "List Your Vehicle" })).toBeVisible();
@@ -296,10 +365,40 @@ test(process.env.E2E_ISOLATED_ACTIVE_DELETE === "1"
     await adminContext.close();
   }
 
+  await page.goto(wantedThreadPath);
+  const shareListing = page.getByLabel("Share one of your approved listings");
+  await expect(shareListing).toBeVisible();
+  await shareListing.selectOption(id);
+  const sharedUrl = `http://localhost:3105/vehicles/${id}`;
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(sharedUrl);
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText(sharedUrl)).toBeVisible();
+  await withFixtureRole("buyer-a", client => client.mutation(
+    makeFunctionReference("wanted:close"), { id: wantedRequestId }));
+  const closedWanted = await withFixtureRole("buyer-a", client => client.query(
+    makeFunctionReference("wanted:mine"), {}));
+  assert.ok(closedWanted.past.some(request => request._id === wantedRequestId));
+  const wantedAfterClose = await browser.newContext();
+  try {
+    const buyerWantedPage = await wantedAfterClose.newPage();
+    await signInMarketplace(buyerWantedPage, credentials["buyer-a"]);
+    await buyerWantedPage.goto(wantedThreadPath);
+    await expect(buyerWantedPage.getByText(wantedTitle).first()).toBeVisible();
+    await expect(buyerWantedPage.getByText("Budget up to $16,000")).toBeVisible();
+    await expect(buyerWantedPage.getByText(wantedReply)).toBeVisible();
+    await expect(buyerWantedPage.getByText(sharedUrl)).toBeVisible();
+    const privateWantedImage = buyerWantedPage.getByRole("img", { name: "Private vehicle photo 1" });
+    await expect(privateWantedImage).toBeVisible();
+    await expect.poll(() => privateWantedImage.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  } finally {
+    await wantedAfterClose.close();
+  }
+  checkpoint("approved listing shared later; closed request preserved buyer snapshot and private photo");
+
   const publicListing = await browser.newContext();
   try {
     const publicPage = await publicListing.newPage();
-    await publicPage.goto("/vehicles");
+    await publicPage.goto("/vehicles", { waitUntil: "domcontentloaded", timeout: 30_000 });
     const discoveredListing = publicPage.locator(`a[href="/vehicles/${id}"]`).first();
     await expect(discoveredListing).toBeVisible();
     await discoveredListing.click();
