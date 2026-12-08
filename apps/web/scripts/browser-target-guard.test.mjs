@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { browserTarget } from "../e2e/target-guard.mjs";
+import { browserTarget, disposableLocalDeployment } from "../e2e/target-guard.mjs";
 
 const staging = {
   E2E_TARGET_KIND: "staging",
@@ -23,4 +23,12 @@ test("browser target requires explicit loopback or exact staging targets", () =>
   assert.throws(() => browserTarget({ ...staging, E2E_CONVEX_URL: "https://other.convex.cloud" }), /allowlist/);
   assert.throws(() => browserTarget({ ...staging, E2E_CLERK_ISSUER: "https://other-clerk.example.test" }), /allowlist/);
   assert.throws(() => browserTarget({ E2E_TARGET_KIND: "staging", MARKETPLACE_ENV: "staging" }), /required/);
+});
+
+test("isolated deployment guard accepts only local or explicitly anonymous backend names", () => {
+  assert.equal(disposableLocalDeployment("local:local-test-123 # comment", {}), "local:local-test-123");
+  assert.equal(disposableLocalDeployment("anonymous:anonymous-agent", { CONVEX_AGENT_MODE: "anonymous" }), "anonymous:anonymous-agent");
+  assert.equal(disposableLocalDeployment("anonymous:anonymous-agent-2", {}), null);
+  assert.equal(disposableLocalDeployment("dev:shared-cloud", { CONVEX_AGENT_MODE: "anonymous" }), null);
+  assert.equal(disposableLocalDeployment("prod:production", { CONVEX_AGENT_MODE: "anonymous" }), null);
 });

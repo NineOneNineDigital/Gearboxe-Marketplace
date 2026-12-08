@@ -298,6 +298,32 @@ This is local integration evidence, not hosted or CI signoff. Reservation
 cancellation, release/reactivation, stale proposal races, and scheduled follow-up
 still need separate signoff.
 
+### Isolated browser gate on `dev`
+
+`.github/workflows/isolated-e2e.yml` is prepared to run on pushes to `dev`
+after reviewed merges. It starts an anonymous Convex backend on loopback with
+the pinned CLI, imports only five tagged development Clerk users, and runs the
+full browser suite with offers enabled. The workflow never uses a Convex deploy
+key, shared Convex cloud deployment, Vercel Preview, or production credentials.
+It fails closed when the required development credentials are absent. It does
+not run on pull requests, so PR code cannot read its Clerk secrets. GitHub CI
+uses only the sanitized checkpoint reporter; on failure it uploads those JSON
+checkpoints for three days, not Playwright DOM, screenshots, raw logs or fixture
+files. The anonymous backend and temporary credential files are removed when
+the job exits; the runner is ephemeral.
+
+Before this job can run, create the GitHub environment `isolated-e2e`, restrict
+its deployment branch to `dev`, and add these **environment** secrets from the
+approved development Clerk fixture set: `GBX_E2E_CLERK_SECRET_KEY`,
+`GBX_E2E_CLERK_PUBLISHABLE_KEY`, `GBX_E2E_FIXTURE_MANIFEST_B64`, and
+`GBX_E2E_CREDENTIALS_B64`. The latter two are base64-encoded JSON files; the
+credential JSON contains passwords for disposable development test accounts.
+Do not use repository-level secrets, production Clerk keys or real user
+accounts. This environment/secret import changes external access and requires
+specific approval. Until it is configured, the `dev` job is expected to fail
+without touching hosted backend data. A passing first `dev` run and a reviewed
+failure artifact are required before counting this as a CI gate.
+
 - Before running this journey in a hosted environment, provide verified
   multi-origin upload support and isolated test-data ownership on the chosen
   shared development resources, or provision separate staging Convex and Clerk

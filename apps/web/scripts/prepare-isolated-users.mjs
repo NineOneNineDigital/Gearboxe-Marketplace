@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { disposableLocalDeployment } from "../e2e/target-guard.mjs";
 
 const require = createRequire(import.meta.url);
 const { createClerkClient } = require("@clerk/backend");
@@ -14,7 +15,7 @@ function localDeployment() {
   const env = Object.fromEntries(lines.filter(line => line && !line.startsWith("#") && line.includes("="))
     .map(line => { const i = line.indexOf("="); return [line.slice(0, i), line.slice(i + 1).trim().replace(/^['"]|['"]$/g, "")]; }));
   const url = new URL(env.NEXT_PUBLIC_CONVEX_URL || "");
-  const deployment = env.CONVEX_DEPLOYMENT?.split("#", 1)[0].trim().match(/^local:(local-[a-zA-Z0-9_-]+)$/)?.[1];
+  const deployment = disposableLocalDeployment(env.CONVEX_DEPLOYMENT, process.env);
   if (!deployment ||
       url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
       url.pathname !== "/" || url.search || url.hash || url.username || url.password) {

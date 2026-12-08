@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserTarget } from "./e2e/target-guard.mjs";
+import { browserTarget, disposableLocalDeployment } from "./e2e/target-guard.mjs";
 
 process.umask(0o077);
 const target = browserTarget(process.env);
@@ -13,11 +13,11 @@ const local = Object.fromEntries(readFileSync(new URL("./.env.local", import.met
 const convex = new URL(local.NEXT_PUBLIC_CONVEX_URL || "");
 const site = new URL(process.env.E2E_CONVEX_SITE_URL || "");
 const frontend = new URL(target.baseURL);
-const deployment = local.CONVEX_DEPLOYMENT?.split("#", 1)[0].trim();
+const deployment = disposableLocalDeployment(local.CONVEX_DEPLOYMENT, process.env);
 if (process.env.E2E_ISOLATED_BACKEND !== "1" || process.env.MARKETPLACE_ENV !== "development" ||
     process.env.VERCEL || target.kind !== "local" ||
     frontend.hostname !== "localhost" || !frontend.port || Number(frontend.port) < 1024 ||
-    !/^local:local-[a-zA-Z0-9_-]+$/.test(deployment || "") ||
+    !deployment ||
     convex.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(convex.hostname) ||
     convex.pathname !== "/" || convex.search || convex.hash ||
     process.env.E2E_CONVEX_URL !== convex.origin ||
@@ -43,8 +43,10 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: true,
-  reporter: [["line"], [fileURLToPath(new URL("./e2e/isolated/safe-reporter.mjs", import.meta.url)),
-    { outputDir: safeReportDir }]],
+  reporter: process.env.GITHUB_ACTIONS === "true"
+    ? [[fileURLToPath(new URL("./e2e/isolated/safe-reporter.mjs", import.meta.url)), { outputDir: safeReportDir }]]
+    : [["line"], [fileURLToPath(new URL("./e2e/isolated/safe-reporter.mjs", import.meta.url)),
+      { outputDir: safeReportDir }]],
   outputDir: mkdtempSync(join(tmpdir(), "gearboxe-isolated-e2e-")),
   webServer: [{
     command: `pnpm exec next dev -p ${frontend.port} -H localhost`,
