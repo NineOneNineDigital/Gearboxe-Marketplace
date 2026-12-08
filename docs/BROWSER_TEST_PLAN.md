@@ -542,6 +542,16 @@ All disposable backends, sessions, and test artifacts were cleaned up. Keep
 GBXMRKT-35 and the parent browser gate open until a complete isolated run and
 hosted image UI signoff pass.
 
+A focused disposable rerun of PR #36 stopped immediately after that new
+moderation checkpoint using a temporary test-only early return in a detached
+worktree. It passed 1/1 in about one minute: seller selection, independent
+moderator preview/approval, copied public media/caption, and unselected private
+photo access all reached their assertions. The permanent test's local media
+guard was corrected to match Convex's actual `http://127.0.0.1:3210/api/storage/`
+URL, then independently reviewed and pushed to PR #36. The temporary early
+return was removed with the worktree. This focused pass does not establish a
+green full offer/Sold/deletion journey or hosted HTTPS image rendering.
+
 **December 8 reserved discovery follow-up:** A fresh disposable local Convex
 backend held three complete synthetic listings with five stored photo records
 each. Anonymous nationwide search returned all three. Raleigh 50-mile search
