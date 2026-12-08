@@ -15,8 +15,14 @@
 
 The search also found fee and waitlist text under gated `/events` routes and later-release `docs/EVENT_PAYMENTS.md` / `docs/POPUP_OPERATIONS.md`; those are not public marketplace launch claims while the popup flag remains off. Price-filter labels such as “Under $25k” refer to vehicle asking prices, not Gearboxe fees. Retention references to 90 days describe inactive record cleanup or email metadata, not a listing renewal interval.
 
+## Local rendered sweep — December 8, 2026 UTC
+
+On the `codex/forgot-password-route-2026-12-07` branch, headless Chrome checked desktop 1440×900 and mobile 390×844 against a local Next server using the shared development configuration. `/`, `/vehicles`, `/wanted`, `/contact`, `/sign-up`, `/sign-in`, and the newly repaired `/forgot-password` all returned 200. The sign-in link pointed to the reset page, which rendered the email and send-code controls at both sizes. FAQ accordions confirmed free listings/browsing/messaging, independent vehicle payment, and 45-day availability confirmation. No fee claims or event navigation appeared; `/events` returned 404 and `/sitemap.xml` omitted events. A request sweep of 28 distinct internal public links found no 4xx response. Protected account URLs were excluded from this anonymous link check. No reset email was sent and the code/password/session flow was not exercised.
+
+The sweep exposed a pre-existing dead `/forgot-password` link. This branch adds the Clerk email-code reset route; local typecheck, lint, and production build passed. This local evidence does not prove the protected hosted Preview or production behavior.
+
 ## Signoff still required
 
 1. Founder approval of ordinary launch copy is temporarily not a closure gate for GBXMRKT-12. Final Terms/Privacy approval, operator details and mailing address remain separate publication gates under GBXMRKT-2; draft legal pages must not be published as effective policy.
-2. Run desktop/mobile link and layout smoke on the actual isolated staging candidate, including `/`, `/vehicles`, one Active and one Reserved detail, `/contact`, signup/editor, and account help paths. Confirm popup routes are inaccessible and unpublished policy links are absent. After policy approval and activation, confirm Terms/Privacy links resolve to the approved pages and the support inbox works.
+2. Run desktop/mobile link and layout smoke on the protected `dev` Preview, including `/`, `/vehicles`, one Active and one Reserved detail, `/contact`, signup/editor, and account help paths. Confirm popup routes are inaccessible and unpublished policy links are absent. After policy approval and activation, confirm Terms/Privacy links resolve to the approved pages and the support inbox works. The shared development Preview is the current routine staging target; isolated destructive tests remain separate.
 3. Record the tested commit, deployment/environment, UTC time, observed route results and any failed claim in GBXMRKT-12. Neither this audit nor local source checks completes that issue's hosted acceptance criteria.

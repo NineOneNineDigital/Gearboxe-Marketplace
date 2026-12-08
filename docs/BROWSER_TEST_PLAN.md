@@ -103,13 +103,30 @@ and intentionally retained history still require scoped cleanup.
 The founder chose to keep the tagged test moderator as Admin for further
 development signoff; return that account to User during final fixture cleanup.
 
-The Active suite now also prepares a mobile seller-share check for an approved
-tagged listing: it opens the owner-only share dialog, compares the ready-to-post
-preview with the copied clipboard text, and downloads a PNG card from the
-approved lead photo. It checks the PNG signature and deletes the test download.
-This added check has not run against an Active fixture; the prior tagged
-standard listing is Sold. It does not establish a hosted mobile signoff or
-prove that every pixel of the generated card matches its preview.
+The mobile seller-share check is a separate `test:e2e:share` script. It needs
+only one tagged approved Active listing, the seller entry in the development
+manifest, and that seller's password in the private credential file. Before
+sign-in it checks the Clerk seller tag and public listing ownership, status,
+title, VIN, core specs, and photo. It opens the owner-only share dialog, compares
+the ready-to-post preview with the copied clipboard text, and downloads a PNG
+card from the approved lead photo. It checks the PNG signature and deletes the
+test download.
+Run it with the same guarded local target and environment variables shown above,
+substituting `test:e2e:share`.
+
+On December 7, the share suite passed 1/1 in an independent local Chrome context
+against shared development Clerk and Convex. A new tagged disposable seller and
+clearly labeled test listing (`cb87a1c4011f7fa5f56cf7da`) were created through
+five real processed synthetic photo uploads, ownership attestation, seller
+submission, and separate Admin approval. The 390 × 844 touch check matched the
+post preview to the copied clipboard text, found no VIN in the post or
+availability on the photo card, and downloaded a PNG with the expected header;
+the downloaded file was deleted. The seller then withdrew the test listing.
+Public detail and owner share queries both returned null, and direct URL HTML
+showed generic unavailable wording without the former title or VIN. The tagged
+seller account remains a development fixture for later cleanup. This run does
+not establish protected hosted mobile signoff or prove every generated card
+pixel matches its preview. The earlier tagged standard listing remains Sold.
 
 On December 2, the read-only post-Sold Chrome check passed against the tagged
 development fixtures. An anonymous direct Sold URL showed the limited vehicle
