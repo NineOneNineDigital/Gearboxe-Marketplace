@@ -413,6 +413,48 @@ runs were also deleted and their public cleanup verified. Private synthetic
 conversation history and attached photos remain under the approved retention
 behavior; cleanup did not attempt to erase retained records or unrelated data.
 
+**December 8 isolated listing-deletion follow-up:** Draft PR #36 at
+`54b65591` passed its active-listing seller-deletion browser variant against
+a fresh anonymous loopback Convex backend. The existing five-role development
+Clerk fixture passed tag, verified-email and buyer-without-phone checks before
+five users were imported locally. In network-enabled Chrome, the seller drafted,
+uploaded five photos and submitted; moderation and buyer messaging/private-photo
+reply ran; anonymous and unrelated private-photo reads were denied before
+deletion. After the seller's local deletion, the public direct URL and completed
+search no longer exposed the Active listing, metadata changed to noindex, and
+the surviving buyer rendered the private photo in read-only history with new
+writes denied. The separate signed synthetic Clerk webhook check passed
+invalid-signature, same-event redelivery, update, deletion and late-update
+behavior on that disposable backend. This is real local route/browser wiring,
+not delivery from Clerk to hosted Convex. The default offer branch and account
+spec were not rerun at this head; their earlier local pass remains separate
+evidence. The local backend, frontend, admin server, environment file and
+browser artifacts were removed; no shared Convex data or Clerk accounts changed.
+
+**December 8 photo-request concurrency follow-up:** Fresh disposable anonymous
+Convex deployments used the tagged development Clerk fixture with two separate
+buyer sessions and actual Convex mutations. Two simultaneous
+`photoRequests.open` calls for one buyer/listing yielded one success, one
+one-open rejection, and exactly one request, pair, conversation, entry,
+notification and email outbox. A second run verified duplicate-content
+rejection across listing message → photo request and shared limits of ten new
+conversations/hour and thirty messages/minute across both clients and paths.
+At the boundaries, local data held ten conversations, 25 listing messages,
+five photo requests/pairs/entries and thirty notifications/outbox; rejected
+actions added no rows. These checks plus the focused lifecycle, privacy and
+deletion tests completed [GBXMRKT-34](https://linear.app/mxndev/issue/GBXMRKT-34).
+
+A separate disposable backend exercised actual manual and offer-backed
+reservation mutations for [GBXMRKT-36](https://linear.app/mxndev/issue/GBXMRKT-36).
+In the observed manual race, buyer follow-up committed before seller
+Active → Reserved; subsequent new requests and stale follow-up were denied,
+while seller reply/decline on the existing request stayed available. After
+`offers.submit` and seller acceptance, only the accepted buyer could open or
+follow up. The opposite simultaneous ordering and hosted private-projection
+check were not observed, so GBXMRKT-36 remains In Review. All three anonymous
+backends and their synthetic rows were removed, and temporary Clerk sessions
+were revoked; no shared Convex data or Clerk accounts changed.
+
 ### December 3 hosted follow-up
 
 Vercel's deployment detail confirmed that the tested
