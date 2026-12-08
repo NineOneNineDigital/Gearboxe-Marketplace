@@ -349,6 +349,14 @@ and journey checks plus signed-webhook check with these limits in place.
 
 ### Isolated browser gate on `dev`
 
+`.github/workflows/anonymous-convex-probe.yml` is a separate secret-free PR
+check. It starts a disposable anonymous backend on a fresh runner, configures
+a synthetic Clerk issuer only to load backend functions, and verifies that a
+single synthetic counter survives `convex import --replace` with the same ID.
+It has no protected environment, Clerk key, browser fixtures, or access to
+shared data; it validates CI bootstrap/import behavior, not the signed-in
+marketplace journey.
+
 `.github/workflows/isolated-e2e.yml` is prepared to run on pushes to `dev`
 after reviewed merges. It starts an anonymous Convex backend on loopback with
 the pinned CLI, imports only five tagged development Clerk users, runs the

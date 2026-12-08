@@ -1,0 +1,81 @@
+name: Anonymous local Convex probe
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/anonymous-convex-probe.yml
+      - .github/workflows/isolated-e2e.yml
+      - apps/web/scripts/probe-anonymous-backend.mjs
+      - apps/web/e2e/target-guard.mjs
+      - apps/web/convex/**
+      - apps/web/convex.json
+      - apps/web/package.json
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .nvmrc
+
+permissions:
+  contents: read
+
+jobs:
+  local-backend:
+    name: Anonymous bootstrap and import
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CI: true
+      CONVEX_AGENT_MODE: anonymous
+      MARKETPLACE_ENV: development
+      E2E_ISOLATED_BACKEND: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Start and probe a secret-free anonymous backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -n "${CONVEX_DEPLOY_KEY:-}" || -n "${CONVEX_DEPLOYMENT:-}" ||
+                -n "${CONVEX_SELF_HOSTED_URL:-}" || -n "${CONVEX_SELF_HOSTED_ADMIN_KEY:-}" ||
+                -n "${CONVEX_URL:-}" || -n "${NEXT_PUBLIC_CONVEX_URL:-}" ||
+                -n "${CLERK_SECRET_KEY:-}" || -n "${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}" ]]; then
+            echo "Anonymous probe cannot inherit credentials or a hosted target"
+            exit 1
+          fi
+          cd apps/web
+          pnpm exec convex dev --configure new --dev-deployment local --local-cloud-port 3210 --local-site-port 3211 --tail-logs disable > "$RUNNER_TEMP/gearboxe-anonymous-convex.log" 2>&1 &
+          backend_pid=$!
+          trap 'kill "$backend_pid" 2>/dev/null || true; wait "$backend_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if ! kill -0 "$backend_pid" 2>/dev/null; then
+              echo "Anonymous local backend stopped before configuration"
+              exit 1
+            fi
+            if [[ -f .env.local ]] && rg -q '^CONVEX_DEPLOYMENT=anonymous:anonymous-' .env.local; then break; fi
+            sleep 2
+          done
+          node scripts/probe-anonymous-backend.mjs configure
+          for attempt in {1..60}; do
+            if ! kill -0 "$backend_pid" 2>/dev/null; then
+              echo "Anonymous local backend stopped before functions became ready"
+              exit 1
+            fi
+            if rg -q 'Convex functions ready!' "$RUNNER_TEMP/gearboxe-anonymous-convex.log"; then break; fi
+            sleep 2
+          done
+          if ! rg -q 'Convex functions ready!' "$RUNNER_TEMP/gearboxe-anonymous-convex.log"; then
+            echo "Anonymous local backend did not become ready"
+            exit 1
+          fi
+          node scripts/probe-anonymous-backend.mjs verify
