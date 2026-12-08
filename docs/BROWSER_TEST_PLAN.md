@@ -344,6 +344,18 @@ remains as ordinary conversation history. This run did not attach photos, test
 notifications or a concurrent send/dismiss race, or use a protected hosted
 frontend. GBXMRKT-43/44/45 remain in review for those checks.
 
+On December 8, two authenticated development Convex clients used tagged
+disposable buyer and seller accounts for three concurrent wanted-thread Pass
+versus Send rounds. Pass committed in all three rounds; the racing send was
+rejected twice and accepted once according to ordering. Every fresh send after
+Pass was denied, and the seller's generic in-app `wanted_passed` notification
+appeared. Explicit Reopen restored messaging. The test request was removed
+from the public board afterward, while participant-only history retained its
+original context. This closes the deployed concurrency evidence gap for
+GBXMRKT-45; protected hosted UI, email delivery, and the deleted/blocked-user
+matrix still need signoff. The test used shared development providers, not an
+isolated hosted staging environment.
+
 ## Cleanup, evidence and execution
 
 ### December 3 buyer-verification check
