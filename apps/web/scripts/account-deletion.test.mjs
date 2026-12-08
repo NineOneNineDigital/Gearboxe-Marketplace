@@ -34,7 +34,7 @@ function fixture() {
   const owner = { _id: "owner", externalId: "clerk-owner", name: "Private Seller", email: "seller@example.com", phone: "919-555-0100", emailVerified: true, phoneVerified: true, role: "user", createdAt: 1, clerkCreatedAt: 1_700_000_000_000 };
   const vehicle = { _id: "vehicle", userId: "owner", status: "active", title: "Private car", make: "Honda", model: "Pilot", year: 2019, mileage: 100, price: 1000, photos: ["https://example.com/car.jpg"], media: [], description: "Private description", contactInfo: "private phone", vin: "PRIVATEVIN", location: { city: "Raleigh", state: "NC" }, createdAt: 1 };
   const wanted = { _id: "wanted", userId: "owner", status: "active", title: "Wanted family SUV", maxBudget: 28000, zip: "27601", area: "Raleigh, NC", make: "Honda", createdAt: 1 };
-  const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", emailVerified: true, role: "user" }, { _id: "outsider", externalId: "clerk-outsider", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], conversations: [], messages: [], photoRequests: [], photoRequestEntries: [], wantedConversations: [], wantedMessages: [], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
+  const tables = { users: [owner, { _id: "buyer", externalId: "clerk-buyer", name: "Buyer", email: "buyer@example.com", emailVerified: true, role: "user" }, { _id: "outsider", externalId: "clerk-outsider", role: "user" }], vehicles: [vehicle], wantedRequests: [wanted], conversations: [], messages: [], photoRequests: [], photoRequestEntries: [], wantedConversations: [], wantedMessages: [], photoPublicSelections: [], offerCycles: [], offerThreads: [], offerActions: [], offerNoticeRefs: [], vehicleCatalog: [], vehicleSearchTerms: [], favorites: [], savedSearches: [], recentViews: [], notifications: [], listingNotifications: [], emailOutbox: [], vehicleMedia: [], ownershipUploadLeases: [], vinDecodeLimits: [], trustRateLimits: [], userBlocks: [], retentionHolds: [], photoRequestPhotos: [], wantedReplyPhotos: [], policyAcceptances: [], eventPayments: [], trustReports: [], adminAuditLog: [] };
   const scheduled = [];
   const deletedStorage = [];
   const query = table => {
@@ -287,6 +287,8 @@ test("deletion removes transient account data and unattached uploads but retains
   f.tables.trustRateLimits.push({ _id: "rate-limit", userId: "owner" });
   f.tables.userBlocks.push({ _id: "outgoing-block", userId: "owner", blockedUserId: "buyer" });
   f.tables.userBlocks.push({ _id: "incoming-block", userId: "buyer", blockedUserId: "owner" });
+  f.tables.userBlocks.push({ _id: "held-incoming-block", userId: "outsider", blockedUserId: "owner" });
+  f.tables.retentionHolds.push({ _id: "safety-hold", table: "userBlocks", recordId: "held-incoming-block" });
   f.tables.photoRequestPhotos.push({ _id: "unattached-request", userId: "owner", sourceId: "source-1", detailId: "detail-1" });
   f.tables.photoRequestPhotos.push({ _id: "attached-request", userId: "owner", entryId: "entry", detailId: "detail-2" });
   f.tables.wantedReplyPhotos.push({ _id: "unattached-wanted", userId: "owner", sourceId: "source-3" });
@@ -297,7 +299,12 @@ test("deletion removes transient account data and unattached uploads but retains
   assert.equal(f.tables.ownershipUploadLeases.length, 0);
   assert.equal(f.tables.vinDecodeLimits.length, 0);
   assert.equal(f.tables.trustRateLimits.length, 0);
-  assert.deepEqual(f.tables.userBlocks.map(row => row._id), ["incoming-block"]);
+  assert.deepEqual(f.tables.userBlocks.map(row => row._id), ["incoming-block", "held-incoming-block"]);
+  await deletion.cleanup._handler(f.ctx, { userId: "owner", phase: "blockedByOthers", cursor: null });
+  assert.deepEqual(f.tables.userBlocks.map(row => row._id), ["held-incoming-block"]);
+  f.tables.retentionHolds[0].releasedAt = Date.now();
+  await deletion.cleanup._handler(f.ctx, { userId: "owner", phase: "blockedByOthers", cursor: null });
+  assert.deepEqual(f.tables.userBlocks, []);
   assert.deepEqual(f.tables.photoRequestPhotos.map(row => row._id), ["attached-request"]);
   assert.deepEqual(f.tables.wantedReplyPhotos.map(row => row._id), ["attached-wanted"]);
   assert.deepEqual(f.deletedStorage.sort(), ["detail-1", "source-1", "source-3"]);
