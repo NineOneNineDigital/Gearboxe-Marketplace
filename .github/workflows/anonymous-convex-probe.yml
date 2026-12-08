@@ -62,7 +62,7 @@ jobs:
               echo "Anonymous local backend stopped before configuration"
               exit 1
             fi
-            if [[ -f .env.local ]] && rg -q '^CONVEX_DEPLOYMENT=anonymous:anonymous-' .env.local; then break; fi
+            if [[ -f .env.local ]] && grep -q '^CONVEX_DEPLOYMENT=anonymous:anonymous-' .env.local; then break; fi
             sleep 2
           done
           node scripts/probe-anonymous-backend.mjs configure
@@ -71,10 +71,10 @@ jobs:
               echo "Anonymous local backend stopped before functions became ready"
               exit 1
             fi
-            if rg -q 'Convex functions ready!' "$RUNNER_TEMP/gearboxe-anonymous-convex.log"; then break; fi
+            if grep -q 'Convex functions ready!' "$RUNNER_TEMP/gearboxe-anonymous-convex.log"; then break; fi
             sleep 2
           done
-          if ! rg -q 'Convex functions ready!' "$RUNNER_TEMP/gearboxe-anonymous-convex.log"; then
+          if ! grep -q 'Convex functions ready!' "$RUNNER_TEMP/gearboxe-anonymous-convex.log"; then
             echo "Anonymous local backend did not become ready"
             exit 1
           fi
