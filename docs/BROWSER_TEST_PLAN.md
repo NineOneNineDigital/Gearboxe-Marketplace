@@ -488,6 +488,24 @@ check were not observed, so GBXMRKT-36 remains In Review. All three anonymous
 backends and their synthetic rows were removed, and temporary Clerk sessions
 were revoked; no shared Convex data or Clerk accounts changed.
 
+**December 8 reserved discovery follow-up:** A fresh disposable local Convex
+backend held three complete synthetic listings with five stored photo records
+each. Anonymous nationwide search returned all three. Raleigh 50-mile search
+returned the Raleigh and Durham cars but excluded Charlotte; a Charlotte
+radius, keyword, sedan/price facets, and one-item cursor pagination returned
+their expected rows. A buyer saved and replayed the ZIP filters. Manual
+Active → Reserved kept the Honda in public detail, metadata, share projection,
+and ZIP search with `reserved` status and no contact information. Direct new
+offer submission was denied with offers enabled, while a verified buyer sent
+an availability question. Reserved → Active updated the index; later Sold and
+Withdrawn removed their cars from search. Sold direct share showed the reduced
+summary, Withdrawn showed unavailable, new inquiries were denied, and a prior
+Honda conversation stayed readable. The fixture bypassed moderation only to
+seed complete synthetic inventory on the isolated backend. Sessions and backend
+were removed. Hosted Reserved UI, a buyer-entered ZIP through the geocoder,
+responsive search, and hosted saved-search replay remain unverified for
+[GBXMRKT-25](https://linear.app/mxndev/issue/GBXMRKT-25).
+
 ### December 3 hosted follow-up
 
 Vercel's deployment detail confirmed that the tested
