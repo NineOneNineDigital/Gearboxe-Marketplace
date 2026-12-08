@@ -231,8 +231,8 @@ The isolated suite has a guarded fixture importer and browser runner.
 Start a **fresh** disposable local Convex backend with `convex dev
 --dev-deployment local`, configure its `CLERK_JWT_ISSUER_DOMAIN` to the existing
 development Clerk issuer and `APP_URL=http://localhost:3105`, and wait for
-functions to become ready. Supply only
-the development `sk_test_`/`pk_test_` keys through a private runner or secret
+functions to become ready. Set `OFFERS_ENABLED=true` on that disposable backend
+for the complete journey. Supply only the development `sk_test_`/`pk_test_` keys through a private runner or secret
 store, plus a tagged five-role fixture manifest (`seller`, `moderator`,
 `buyer-a`, `buyer-b`, `unrelated`) and mode-0600 credential file. The buyer-a
 fixture must have verified email and no phone. Run
@@ -244,6 +244,8 @@ Then run `test:e2e:isolated` with those variables and
 `E2E_TARGET_KIND=local`, `E2E_BASE_URL=http://localhost:3105`,
 `E2E_CONVEX_URL=http://127.0.0.1:3210`,
 `E2E_CONVEX_SITE_URL=http://127.0.0.1:3211`, and
+`E2E_ISOLATED_OFFERS=true`. The runner then enables the local frontend offer
+switch; the journey refuses to run without that explicit flag. Set
 `E2E_BROWSER_CHANNEL=chrome` when bundled Chromium is unavailable. Playwright
 starts local web and admin servers. The account-only and journey scripts are
 `test:e2e:isolated:account` and `test:e2e:isolated:journey`. The journey
@@ -253,8 +255,7 @@ artifacts stay in a private temporary directory. If `E2E_SAFE_REPORT_DIR` is
 set, failures also write a mode-0600 checkpoint trace with static phase names
 and source locations only. Raw DOM snapshots, credentials and private message
 bodies are excluded from that report; do not upload raw Playwright output.
-Stop and
-delete the disposable backend after the run; never import fixtures into shared
+Stop and delete the disposable backend after the run; never import fixtures into shared
 development or production. These commands are not yet a CI gate.
 
 On December 7, 2026, the tagged seller import and isolated Chrome account
@@ -280,8 +281,22 @@ the thread through the page or backend query. The seller marked the listing
 Sold and the public link showed only the safe Sold summary. Synthetic photo
 shapes prove upload and processing wiring, not visual listing quality. The run
 used the browser's approximate location rather than the ZIP lookup. Clerk
-webhook delivery, offer/counteroffer outcomes and a CI
-gate remain to be verified.
+webhook delivery and a CI gate remain to be verified.
+
+A second December 8 fresh-backend run passed 2/2 with structured offers enabled.
+Two verified buyers submitted private whole-dollar offers. The seller countered
+one, its buyer accepted, and the listing remained publicly discoverable with a
+Reserved badge and correct structured availability. The other buyer's open
+offer stayed visible but had no response actions for buyer or seller; a direct
+seller acceptance mutation and stale response were denied. The second buyer
+sent an availability message without submitting another offer. Offer-related
+in-app notices used generic text, and email delivery records were queued. An
+unrelated account could not read the accepted offer. Direct seller listing-status mutation was
+denied during the accepted reservation; the seller marked Sold from the private
+offer thread with a reason. The public URL then showed the safe Sold fallback.
+This is local integration evidence, not hosted or CI signoff. Reservation
+cancellation, release/reactivation, stale proposal races, and scheduled follow-up
+still need separate signoff.
 
 - Before running this journey in a hosted environment, provide verified
   multi-origin upload support and isolated test-data ownership on the chosen

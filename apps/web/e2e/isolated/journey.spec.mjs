@@ -15,12 +15,15 @@ const credentials = JSON.parse(readFileSync(process.env.E2E_CREDENTIALS_FILE, "u
 const seller = manifest.users?.find(user => user.role === "seller");
 const moderator = manifest.users?.find(user => user.role === "moderator");
 const buyer = manifest.users?.find(user => user.role === "buyer-a");
+const buyerB = manifest.users?.find(user => user.role === "buyer-b");
 const unrelated = manifest.users?.find(user => user.role === "unrelated");
 if (manifest.environment !== "development" || !/^[a-f0-9]{24}$/.test(manifest.runId) ||
     seller?.email !== credentials.seller?.email || !credentials.seller.password ||
     moderator?.email !== credentials.moderator?.email || !credentials.moderator.password ||
     buyer?.email !== credentials["buyer-a"]?.email || !credentials["buyer-a"].password ||
     buyer.emailVerified !== true || buyer.phoneVerified !== null ||
+    buyerB?.email !== credentials["buyer-b"]?.email || !credentials["buyer-b"].password ||
+    buyerB.emailVerified !== true ||
     unrelated?.email !== credentials.unrelated?.email || !credentials.unrelated.password) {
   throw new Error("Tagged development seller, moderator, buyer and unrelated credentials are required");
 }
@@ -63,6 +66,9 @@ async function withFixtureRole(role, operation) {
 }
 
 test("verified seller submits a five-photo listing while draft and pending remain private", async ({ page, browser }) => {
+  if (process.env.E2E_ISOLATED_OFFERS !== "true") {
+    throw new Error("Set E2E_ISOLATED_OFFERS=true and enable OFFERS_ENABLED on the disposable local backend");
+  }
   test.setTimeout(240_000);
   const suffix = randomUUID().replaceAll("-", "").slice(0, 11).toUpperCase();
   const title = `TEST ONLY Isolated Draft ${manifest.runId} ${suffix}`;
@@ -221,6 +227,7 @@ test("verified seller submits a five-photo listing while draft and pending remai
   }
 
   const buyerContext = await browser.newContext();
+  const buyerBContext = await browser.newContext();
   const unrelatedContext = await browser.newContext();
   try {
     const buyerPage = await buyerContext.newPage();
@@ -268,12 +275,106 @@ test("verified seller submits a five-photo listing while draft and pending remai
       })), /Conversation not found/);
     checkpoint("unrelated conversation access denied");
 
+    const buyerBPage = await buyerBContext.newPage();
+    await signInMarketplace(buyerBPage, credentials["buyer-b"]);
+    await buyerBPage.goto(`/vehicles/${id}`);
+    await buyerBPage.getByRole("button", { name: "Make an offer" }).click();
+    await buyerBPage.getByRole("textbox", { name: "Offer amount (USD)" }).fill("17000");
+    await buyerBPage.getByRole("button", { name: "Submit offer" }).click();
+    await expect(buyerBPage).toHaveURL(new RegExp(`/myAccount/messages/${id}/`));
+    const buyerBThreadPath = new URL(buyerBPage.url()).pathname;
+    await expect(buyerBPage.getByRole("heading", { name: "Private offer:", exact: false })).toBeVisible();
+
+    await buyerPage.goto(`/vehicles/${id}`);
+    await buyerPage.getByRole("button", { name: "Make an offer" }).click();
+    await buyerPage.getByRole("textbox", { name: "Offer amount (USD)" }).fill("18000");
+    await buyerPage.getByRole("button", { name: "Submit offer" }).click();
+    await expect(buyerPage).toHaveURL(new RegExp(`/myAccount/messages/${id}/`));
+    checkpoint("two verified buyers submitted private whole-dollar offers");
+
+    await page.reload();
+    const sellerOffer = page.getByRole("region", { name: "Private offer" }).filter({ hasText: "$18,000" });
+    await expect(sellerOffer).toBeVisible();
+    await sellerOffer.getByRole("button", { name: "Counteroffer" }).click();
+    await sellerOffer.getByRole("textbox", { name: "Counteroffer amount (USD)" }).fill("17500");
+    await sellerOffer.getByRole("button", { name: "Confirm counteroffer" }).click();
+    await expect(sellerOffer.getByRole("heading", { name: "Private offer: $17,500" })).toBeVisible();
+    await buyerPage.goto(threadPath);
+    const counter = buyerPage.getByRole("region", { name: "Private offer" }).filter({ hasText: "$17,500" });
+    await counter.getByRole("button", { name: "Accept" }).click();
+    await counter.getByRole("button", { name: "Confirm accept" }).click();
+    await expect(counter.getByText("reserved", { exact: true })).toBeVisible();
+    checkpoint("seller countered and buyer accepted nonbinding offer");
+
+    await buyerPage.goto(`/vehicles/${id}`);
+    await expect(buyerPage.getByText("This vehicle is Reserved under a nonbinding agreement in principle", { exact: false })).toBeVisible();
+    await expect(buyerPage.getByRole("button", { name: "Make an offer" })).toHaveCount(0);
+    const listingData = JSON.parse(await buyerPage.locator('script[type="application/ld+json"]').textContent());
+    assert.equal(listingData.offers.availability, "https://schema.org/Reserved");
+    await buyerPage.goto(`/vehicles?search=${encodeURIComponent(manifest.runId)}`);
+    const reservedCard = buyerPage.getByRole("link", { name: `View ${title}` }).locator("..");
+    await expect(reservedCard.getByText("Reserved", { exact: true }).first()).toBeVisible();
+    await buyerBPage.goto(buyerBThreadPath);
+    const outstanding = buyerBPage.getByRole("region", { name: "Private offer" }).filter({ hasText: "$17,000" });
+    await expect(outstanding.getByText("This vehicle is Reserved. Your proposal remains visible", { exact: false })).toBeVisible();
+    await expect(outstanding.getByRole("button", { name: /Accept|Counteroffer|Withdraw|Decline/ })).toHaveCount(0);
+    await buyerBPage.goto(`/vehicles/${id}`);
+    await expect(buyerBPage.getByRole("link", { name: "Ask about availability" })).toBeVisible();
+    await expect(buyerBPage.getByRole("button", { name: "Make an offer" })).toHaveCount(0);
+    await buyerBPage.getByRole("link", { name: "Ask about availability" }).click();
+    const availabilityQuestion = `TEST ONLY availability question ${manifest.runId} ${suffix}`;
+    await buyerBPage.getByPlaceholder("Type your message...").fill(availabilityQuestion);
+    await buyerBPage.getByRole("button", { name: "Send message" }).click();
+    await expect(buyerBPage.getByText(availabilityQuestion)).toBeVisible();
+    const threads = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("offers:forConversation"), { conversationId: conversation._id, paginationOpts: { cursor: null, numItems: 10 } }));
+    const accepted = threads.page.find(thread => thread.vehicleId === id && thread.status === "reserved");
+    assert.ok(accepted, "Accepted private offer should exist");
+    await assert.rejects(withFixtureRole("buyer-a", client => client.mutation(
+      makeFunctionReference("offers:respond"), { threadId: accepted.id, version: accepted.version - 1, action: "accept" })),
+    /This offer changed/);
+    const buyerBConversation = await withFixtureRole("buyer-b", client => client.query(
+      makeFunctionReference("conversations:getConversationByParticipants"), { vehicleId: id, otherUserId: sellerId }));
+    assert.ok(buyerBConversation, "Competing buyer conversation should exist");
+    const sellerThreads = await withFixtureRole("seller", client => client.query(
+      makeFunctionReference("offers:forConversation"), { conversationId: buyerBConversation._id, paginationOpts: { cursor: null, numItems: 10 } }));
+    const competing = sellerThreads.page.find(thread => thread.vehicleId === id && thread.status === "open");
+    assert.ok(competing, "Competing offer should remain open");
+    assert.deepEqual(competing.allowedActions, []);
+    await assert.rejects(withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("offers:respond"), { threadId: competing.id, version: competing.version, action: "accept" })),
+    /no longer accepts responses/);
+    assert.equal(await withFixtureRole("unrelated", client => client.query(
+      makeFunctionReference("offers:get"), { threadId: accepted.id })), null);
+    const sellerNotices = await withFixtureRole("seller", client => client.query(
+      makeFunctionReference("notifications:list"), { paginationOpts: { cursor: null, numItems: 50 } }));
+    const buyerNotices = await withFixtureRole("buyer-a", client => client.query(
+      makeFunctionReference("notifications:list"), { paginationOpts: { cursor: null, numItems: 50 } }));
+    assert.ok(sellerNotices.page.some(notice => notice.kind === "offer_submitted"));
+    assert.ok(sellerNotices.page.some(notice => notice.kind === "offer_accepted"));
+    assert.ok(buyerNotices.page.some(notice => notice.kind === "offer_countered"));
+    for (const notice of [...sellerNotices.page, ...buyerNotices.page].filter(row => row.kind.startsWith("offer_"))) {
+      assert.equal(notice.message, "There is an update to a private vehicle offer. Sign in to see the details.");
+    }
+    const offerDeliveries = await withFixtureRole("moderator", client => client.query(
+      makeFunctionReference("notifications:adminDeliveries"), { paginationOpts: { cursor: null, numItems: 50 } }));
+    assert.ok(offerDeliveries.page.filter(row => row.category === "messages" && row.userId === sellerId).length >= 3);
+    checkpoint("reserved listing public, competing offer inactive, availability message sent, offer notices private");
+
+    await assert.rejects(withFixtureRole("seller", client => client.mutation(
+      makeFunctionReference("vehicles:changeVehicleStatus"), { id, status: "sold" })),
+    /Finish the current reservation in its private offer/);
+    await page.reload();
+    const acceptedOffer = page.getByRole("region", { name: "Private offer" }).filter({ hasText: "$17,500" });
+    await expect(acceptedOffer.getByText("reserved", { exact: true })).toBeVisible();
+    await acceptedOffer.getByRole("button", { name: "Mark sold" }).click();
+    await acceptedOffer.getByRole("textbox", { name: "Reason" }).fill("TEST ONLY completed outside Gearboxe");
+    await acceptedOffer.getByRole("button", { name: "Confirm mark sold" }).click();
+    await expect(acceptedOffer.getByText("sold", { exact: true })).toBeVisible();
     await page.goto("/myAccount/my-listings", { waitUntil: "domcontentloaded" });
-    const activeListing = page.locator(`#listing-${id}`);
-    await expect(activeListing.getByText("active", { exact: true })).toBeVisible();
-    await activeListing.getByRole("button", { name: "Mark sold" }).click();
-    await expect(activeListing.getByText("sold", { exact: true })).toBeVisible();
-    checkpoint("seller marked listing sold");
+    const reservedListing = page.locator(`#listing-${id}`);
+    await expect(reservedListing.getByText("sold", { exact: true })).toBeVisible();
+    checkpoint("seller finished accepted offer and marked listing sold");
     const soldPage = await browser.newPage();
     try {
       await soldPage.goto(`/vehicles/${id}`);
@@ -287,6 +388,7 @@ test("verified seller submits a five-photo listing while draft and pending remai
     }
   } finally {
     await unrelatedContext.close();
+    await buyerBContext.close();
     await buyerContext.close();
   }
 });

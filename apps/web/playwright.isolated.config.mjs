@@ -59,6 +59,7 @@ export default defineConfig({
       NEXT_PUBLIC_CONVEX_SITE_URL: site.origin,
       NEXT_PUBLIC_APP_URL: target.baseURL,
       NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED: "false",
+      NEXT_PUBLIC_OFFERS_ENABLED: process.env.E2E_ISOLATED_OFFERS === "true" ? "true" : "false",
     },
   }, {
     command: "pnpm exec next dev -p 3002 -H localhost",
