@@ -27,7 +27,6 @@ jobs:
       E2E_BASE_URL: http://localhost:3105
       E2E_CONVEX_URL: http://127.0.0.1:3210
       E2E_CONVEX_SITE_URL: http://127.0.0.1:3211
-      E2E_SAFE_REPORT_DIR: ${{ runner.temp }}/gearboxe-safe-e2e-report
     steps:
       - name: Check out reviewed dev commit
         uses: actions/checkout@v4
@@ -49,6 +48,7 @@ jobs:
       - name: Run against a disposable anonymous backend
         shell: bash
         env:
+          E2E_SAFE_REPORT_DIR: ${{ runner.temp }}/gearboxe-safe-e2e-report
           CLERK_SECRET_KEY: ${{ secrets.GBX_E2E_CLERK_SECRET_KEY }}
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.GBX_E2E_CLERK_PUBLISHABLE_KEY }}
           E2E_FIXTURE_MANIFEST_B64: ${{ secrets.GBX_E2E_FIXTURE_MANIFEST_B64 }}
