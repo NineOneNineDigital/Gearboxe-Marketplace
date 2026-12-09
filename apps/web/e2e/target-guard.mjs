@@ -48,3 +48,11 @@ export function browserTarget(env) {
   }
   throw new Error("E2E_TARGET_KIND must be local or staging");
 }
+
+export function disposableLocalDeployment(value, env) {
+  const deployment = value?.split("#", 1)[0].trim();
+  if (/^local:local-[a-zA-Z0-9_-]+$/.test(deployment || "")) return deployment;
+  if (env.CONVEX_AGENT_MODE === "anonymous" &&
+      /^anonymous:anonymous-[a-zA-Z0-9_-]+$/.test(deployment || "")) return deployment;
+  return null;
+}

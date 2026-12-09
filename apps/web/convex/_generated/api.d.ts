@@ -44,6 +44,7 @@ import type * as lib_eventOperationsPolicy from "../lib/eventOperationsPolicy.js
 import type * as lib_eventPaymentPolicy from "../lib/eventPaymentPolicy.js";
 import type * as lib_eventStaff from "../lib/eventStaff.js";
 import type * as lib_eventVisibility from "../lib/eventVisibility.js";
+import type * as lib_httpOrigin from "../lib/httpOrigin.js";
 import type * as lib_imageProcessing from "../lib/imageProcessing.js";
 import type * as lib_listingLifecycle from "../lib/listingLifecycle.js";
 import type * as lib_mediaPolicy from "../lib/mediaPolicy.js";
@@ -136,6 +137,7 @@ declare const fullApi: ApiFromModules<{
   "lib/eventPaymentPolicy": typeof lib_eventPaymentPolicy;
   "lib/eventStaff": typeof lib_eventStaff;
   "lib/eventVisibility": typeof lib_eventVisibility;
+  "lib/httpOrigin": typeof lib_httpOrigin;
   "lib/imageProcessing": typeof lib_imageProcessing;
   "lib/listingLifecycle": typeof lib_listingLifecycle;
   "lib/mediaPolicy": typeof lib_mediaPolicy;

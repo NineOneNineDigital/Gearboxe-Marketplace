@@ -200,9 +200,223 @@ test environment is provisioned.
 
 ## Full-journey isolation and prerequisites
 
-- Before running this full journey, provide verified multi-origin upload support
-  and isolated test-data ownership on the chosen shared development resources,
-  or provision separate staging Convex and Clerk resources. Record the frontend,
+Local development can now point the web app at a disposable Convex backend on
+loopback HTTP, using its paired `NEXT_PUBLIC_CONVEX_URL` and
+`NEXT_PUBLIC_CONVEX_SITE_URL` on the same host. This is accepted only with
+`MARKETPLACE_ENV=development` outside Vercel; Preview, staging, production and
+hosted builds still require HTTPS. The older authenticated Playwright fixtures
+are guarded for the shared development Convex cloud deployment. The isolated
+suite below uses its own tagged local-backend fixture import.
+
+On December 7, 2026, a disposable local Convex backend and local Next server
+using the existing development Clerk instance passed the public Chrome suite
+7/7: seller entry, ZIP/nationwide navigation, empty-result expansion, wanted
+board, and desktop/mobile password-recovery links. A first attempt with a
+nonfunctional Clerk build key failed with Clerk `host_invalid`; the passing
+run used the existing development `pk_test_`/`sk_test_` keys without copying
+them into the checkout or printing them. No accounts or records were created.
+The local backend and browser artifacts were removed. This proves public
+browser wiring only, not Clerk authentication, listing uploads, moderation,
+messaging, offers, or a CI gate.
+
+A separate disposable local Convex deployment then used the actual development
+Clerk JWT issuer. A tagged, previously approved development test account was
+checked in Clerk, seeded as an ordinary user only in that local database, and
+given a temporary Clerk session. An authenticated `users:current` query against
+local Convex returned that account's matching row; the temporary session was
+revoked. This proves the Clerk-to-local-Convex authentication bridge, but not
+browser sign-in, webhook user provisioning, or the full marketplace journey.
+
+The isolated suite has a guarded fixture importer and browser runner.
+Start a **fresh** disposable local Convex backend with `convex dev
+--dev-deployment local`, configure its `CLERK_JWT_ISSUER_DOMAIN` to the existing
+development Clerk issuer and `APP_URL=http://localhost:3105`, and wait for
+functions to become ready. Set `OFFERS_ENABLED=true` on that disposable backend
+for the complete journey. Supply only the development `sk_test_`/`pk_test_` keys through a private runner or secret
+store, plus a tagged five-role fixture manifest (`seller`, `moderator`,
+`buyer-a`, `buyer-b`, `unrelated`) and mode-0600 credential file. The buyer-a
+fixture must have verified email and no phone. Run
+`pnpm --filter @gearboxe/web test:e2e:isolated:prepare` with
+`MARKETPLACE_ENV=development` and `E2E_ISOLATED_BACKEND=1` to validate the
+Clerk fixture tags and import user rows into the empty local backend. The
+importer refuses a populated users table and never selects a cloud deployment.
+Then run `test:e2e:isolated` with those variables and
+`E2E_TARGET_KIND=local`, `E2E_BASE_URL=http://localhost:3105`,
+`E2E_CONVEX_URL=http://127.0.0.1:3210`,
+`E2E_CONVEX_SITE_URL=http://127.0.0.1:3211`, and
+`E2E_ISOLATED_OFFERS=true`. The runner then enables the local frontend offer
+switch; the journey refuses to run without that explicit flag. Set
+`E2E_BROWSER_CHANNEL=chrome` when bundled Chromium is unavailable. Playwright
+starts local web and admin servers. The account-only and journey scripts are
+`test:e2e:isolated:account` and `test:e2e:isolated:journey`. The journey
+creates one tagged listing; use a fresh backend per complete run so the real
+seller creation limit does not affect repeated test iterations. Failure
+artifacts stay in a private temporary directory. If `E2E_SAFE_REPORT_DIR` is
+set, failures also write a mode-0600 checkpoint trace with static phase names
+and source locations only. Raw DOM snapshots, credentials and private message
+bodies are excluded from that report; do not upload raw Playwright output.
+Stop and delete the disposable backend after the run; never import fixtures into shared
+development or production. These commands are not yet a CI gate.
+
+On December 7, 2026, the tagged seller import and isolated Chrome account
+check passed 1/1 against a fresh disposable local backend. The browser covered
+the protected-route redirect, seller sign-in, account page, listing entry link,
+and sign-out. A second import attempt correctly refused a populated users
+table. The backend was stopped and its disposable state removed. This run did
+not create or publish a vehicle or exercise Clerk webhook delivery.
+
+On December 8, 2026, the combined isolated Chrome suite passed 2/2 on a fresh
+disposable local backend. An ordinary verified seller saved a draft, confirmed
+ownership, uploaded five processed synthetic photos labeled front, rear, left
+side, right side and interior, previewed and submitted with no-known-issue
+fields blank. Anonymous browsers could not see Draft or Pending. A seller's
+direct approval mutation was denied. A tagged moderator rejected with a reason,
+the seller resubmitted, and the moderator approved; anonymous browsing then
+showed the listing in public inventory and its full VIN. A verified-email buyer
+without a phone sent a message and the seller replied. The seller received one
+in-app message notice and one email outbox record; a read-only local backend
+check found no private inquiry text in the email body. An unrelated signed-in
+account could not read
+the thread through the page or backend query. The seller marked the listing
+Sold and the public link showed only the safe Sold summary. Synthetic photo
+shapes prove upload and processing wiring, not visual listing quality. The run
+used the browser's approximate location rather than the ZIP lookup. Clerk
+webhook delivery and a CI gate remain to be verified.
+
+A second December 8 fresh-backend run passed 2/2 with structured offers enabled.
+Two verified buyers submitted private whole-dollar offers. The seller countered
+one, its buyer accepted, and the listing remained publicly discoverable with a
+Reserved badge and correct structured availability. The other buyer's open
+offer stayed visible but had no response actions for buyer or seller; a direct
+seller acceptance mutation and stale response were denied. The second buyer
+sent an availability message without submitting another offer. Offer-related
+in-app notices used generic text, and email delivery records were queued. An
+unrelated account could not read the accepted offer. Direct seller listing-status mutation was
+denied during the accepted reservation; the seller marked Sold from the private
+offer thread with a reason. The public URL then showed the safe Sold fallback.
+This is local integration evidence, not hosted or CI signoff. Reservation
+cancellation, release/reactivation, stale proposal races, and scheduled follow-up
+still need separate signoff.
+
+A later December 8 fresh-backend journey passed 1/1 with additional public
+link checks. The moderator's Rejected state showed a generic unavailable page
+without title, VIN, or rejection status. After Sold, the anonymous direct link
+showed year/make/model and city/state, but no listing title, VIN, old photos, or
+message control. At a 390-pixel mobile width, the Sold fallback and similar-car
+link were visible; the link opened inventory with its empty-results message and
+Clear filters action. This covers Rejected and Sold in the isolated browser, not
+every inactive state or deleted-seller public access required by GBXMRKT-38.
+
+A fresh-backend rerun then passed the account check and journey in explicit
+order. After the Sold fallback, the test invoked the local-only internal seller
+deletion mutation to simulate a Clerk deletion event. The same anonymous link
+changed to generic unavailable and stopped showing the Sold summary. This
+checks public revocation after a local tombstone. A later fresh-backend run
+also verified the surviving buyer could read the original inquiry and reply
+under “Deleted account” while the message input and Send action were disabled.
+Actual signed Clerk-to-hosted deletion delivery and hosted deletion still need
+separate signoff. The disposable
+backends were stopped and removed.
+
+On December 8, a fresh disposable local backend passed the full journey with a
+listing-linked private photo request added before the tagged seller's local
+deletion. The verified buyer requested a view, the seller replied with a
+processed synthetic private image, and the buyer rendered it. After seller
+deletion, the buyer's conversation and request history remained readable, the
+image loaded in the browser and by authenticated media GET, and the message and
+photo-request write controls were unavailable. A direct follow-up mutation was
+denied. Anonymous and unrelated media GETs returned 404; an unrelated account
+could not query request entries. The public Sold summary was revoked by seller
+deletion. This run used existing tagged development Clerk fixtures and temporary
+sessions against only the disposable local Convex backend; the backend state
+was removed. The separate run below covers an Active listing. The opposite
+participant direction, shared development or hosted delivery, and cleanup of
+private media when both participants delete remain open.
+
+A separate fresh-backend run of the journey with
+`E2E_ISOLATED_ACTIVE_DELETE=1` passed 1/1 while the approved listing was still
+Active. Before the tagged seller's local deletion, its public direct/share URL
+showed the title and Car JSON-LD, and public search returned the listing. After
+deletion, the same URL showed generic unavailable with no title, VIN, or Car
+JSON-LD; its metadata used the generic page title and `noindex`. Public search
+no longer showed the listing. The surviving buyer still read the old messages
+and private photo request, rendered the private image with nonzero natural
+width, and fetched its image bytes with an authenticated media request. The
+message and photo-request write controls were unavailable and direct follow-up
+was denied. Anonymous and unrelated media requests returned 404. The disposable
+local backend state was removed. This adds active-listing revocation evidence;
+it does not prove hosted deletion delivery, cache propagation beyond the local
+browser, or the opposite participant direction.
+
+Another fresh-backend run passed the ordered account and full journey checks
+after adding Withdrawn and moderation-removed public link assertions. The
+seller withdrew and reopened the same approved listing; the anonymous direct
+link was generic unavailable while withdrawn. A tagged moderator then removed
+the listing for a supported reason, and that link again hid its title, VIN and
+private status. Restoration required moderator review before the buyer and
+offer journey continued to Sold and simulated seller deletion. A later fresh
+backend run also covered Expired: a guarded local-only single-table import set
+the same listing's availability deadline in the past while preserving its ID,
+then the real availability mutation archived it. The anonymous link was generic
+unavailable with no title, VIN or expiry status. The seller reopened the listing
+as a draft and moderator reapproved it before the buyer/offer path completed.
+The ordered account and full journey checks passed. This is local expiry
+behavior, not hosted scheduler timing; hosted direct/shared-link signoff remains
+open.
+
+The isolated signed-webhook check passed against a separate disposable local
+backend on December 8. It generated a temporary signing secret and sent a
+synthetic Clerk `user.created` event to the real Convex HTTP route. An invalid
+signature was rejected; valid creation, redelivery, update, deletion and late
+update produced one user row ending in a non-resurrected tombstone. The local
+backend and synthetic secret were deleted afterward. This checks signature and
+handler wiring; actual Clerk-to-hosted delivery remains open.
+
+After independent review, sign-in navigations wait for the usable document
+instead of a full page load, and all guarded local Convex CLI calls and webhook
+HTTP requests have finite timeouts. A fresh local run passed the ordered account
+and journey checks plus signed-webhook check with these limits in place.
+
+### Isolated browser gate on `dev`
+
+`.github/workflows/anonymous-convex-probe.yml` is a separate secret-free PR
+check. It starts a disposable anonymous backend on a fresh runner, configures
+a synthetic Clerk issuer only to load backend functions, and verifies that a
+single synthetic counter survives `convex import --replace` with the same ID.
+It has no protected environment, Clerk key, browser fixtures, or access to
+shared data; it validates CI bootstrap/import behavior, not the signed-in
+marketplace journey.
+
+`.github/workflows/isolated-e2e.yml` is prepared to run on pushes to `dev`
+after reviewed merges. It starts an anonymous Convex backend on loopback with
+the pinned CLI, imports only five tagged development Clerk users, runs the
+full browser suite with offers enabled, then tests signed synthetic webhook
+delivery. The workflow never uses a Convex deploy
+key, shared Convex cloud deployment, Vercel Preview, or production credentials.
+It fails closed when the required development credentials are absent. It does
+not run on pull requests, so PR code cannot read its Clerk secrets. GitHub CI
+uses only the sanitized checkpoint reporter; on failure it uploads those JSON
+checkpoints for three days, not Playwright DOM, screenshots, raw logs or fixture
+files. The anonymous backend and temporary credential files are removed when
+the job exits; the runner is ephemeral.
+
+The empty GitHub environment `isolated-e2e` was created on December 8 and its
+deployment branch policy was verified as `dev` only. It has no secrets. Before
+the job can run, add these **environment** secrets from the
+approved development Clerk fixture set: `GBX_E2E_CLERK_SECRET_KEY`,
+`GBX_E2E_CLERK_PUBLISHABLE_KEY`, `GBX_E2E_FIXTURE_MANIFEST_B64`, and
+`GBX_E2E_CREDENTIALS_B64`. The latter two are base64-encoded JSON files; the
+credential JSON contains passwords for disposable development test accounts.
+Do not use repository-level secrets, production Clerk keys or real user
+accounts. This environment/secret import changes external access and requires
+specific approval. Until it is configured, the `dev` job is expected to fail
+without touching hosted backend data. A passing first `dev` run and a reviewed
+failure artifact are required before counting this as a CI gate.
+
+- Before running this journey in a hosted environment, provide verified
+  multi-origin upload support and isolated test-data ownership on the chosen
+  shared development resources, or provision separate staging Convex and Clerk
+  resources. Record the frontend,
   backend and Clerk identifiers and the candidate SHA. Never use production
   accounts, tokens, domains, purchase funds, or databases. If separate staging
   Convex is later provisioned, check project identity and
