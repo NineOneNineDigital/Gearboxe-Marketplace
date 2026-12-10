@@ -23,6 +23,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { VehicleMediaEditor, type ListingMedia } from "@/components/ui/vehicle-media-editor";
 import type { Id } from "@/convex/_generated/dataModel";
 import { displayDisclosure } from "@/lib/disclosure";
+import { listingEditorSignInPath } from "@/lib/auth-return";
 import { lookupZip } from "@/lib/zip-location";
 import { MIN_PHOTOS, missingPhotoViews } from "@/convex/lib/mediaPolicy";
 import { validateVehicle } from "@/convex/lib/vehicleValidation";
@@ -303,7 +304,7 @@ function ListingForm({ editId, isCurrentSession, onDraftCreated }: {
 
 
   if (!isAuthenticated) {
-    redirect("/sign-in");
+    redirect(listingEditorSignInPath(editId));
   }
 
   if (!currentUser) {

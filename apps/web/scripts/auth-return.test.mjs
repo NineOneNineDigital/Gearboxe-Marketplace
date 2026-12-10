@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listingReturnPath, policyConsentPath, signInReturnPath } from "../lib/auth-return.ts";
+import { listingEditorSignInPath, listingReturnPath, policyConsentPath, signInReturnPath } from "../lib/auth-return.ts";
+
+test("seller editor authentication preserves create and valid edit destinations", () => {
+  for (const [editId, expected] of [
+    [null, "/myAccount/new-listing"],
+    ["ab123", "/myAccount/new-listing?edit=ab123"],
+    ["ab123&next=https://outside.example", "/myAccount/new-listing"],
+  ]) {
+    const url = new URL(listingEditorSignInPath(editId), "https://gearboxe.test");
+    assert.equal(url.pathname, "/sign-in");
+    assert.equal(signInReturnPath(url.search), expected);
+  }
+});
 
 test("sign-in return path accepts public listings and exact seller editor destinations", () => {
   assert.equal(listingReturnPath("?next=%2Fvehicles%2Fabc123"), "/vehicles/abc123");
