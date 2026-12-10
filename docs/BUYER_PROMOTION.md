@@ -161,12 +161,27 @@ These are proposed organic assets, not approved or published messages. Replace
 go/no-go decision. Check the live inventory and current policy copy on the day
 each asset is used.
 
-| Asset | Proposed copy | Use and review |
+| Asset/version | Proposed copy | Use and review |
 | --- | --- | --- |
-| National buyer post | “Looking for a private-party car? Browse Gearboxe listings across the U.S. or enter your ZIP to see what's nearby. Early inventory may be concentrated around Raleigh–Durham–Chapel Hill, so expand your search if your area is quiet. [marketplace URL]” | Owned organic social; confirm search, ZIP fallback and current coverage. |
-| Triangle buyer post | “Shopping for a car around Raleigh, Durham or Chapel Hill? Explore current private-party listings on Gearboxe. A verified-email account can message sellers through the marketplace. Browse what is available today: [marketplace URL]” | Local organic social; confirm at least one relevant approved listing before posting. |
-| Seller invitation post | “Eligible private sellers in any U.S. state or DC can create a free Gearboxe listing and submit it for review. No invitation is needed. Selected Triangle sellers may receive additional onboarding help. Get started: [marketplace URL]” | Owned channels; confirm signup, moderation capacity and support route. |
-| Community contribution | “For anyone comparing private-party vehicles, Gearboxe lets you search by ZIP or browse nationwide. Inventory varies by area, with early outreach focused on the Triangle. Here is the current public inventory if community rules allow a link: [marketplace URL]” | Use only after the named owner checks that community's rules and records permission where required. |
+| NB-01 national buyer post | “Looking for a private-party car? Browse Gearboxe listings across the U.S. or enter your ZIP to see what's nearby. Early inventory may be concentrated around Raleigh–Durham–Chapel Hill, so expand your search if your area is quiet. [marketplace URL]” | Owned organic social; confirm search, ZIP fallback and current coverage. |
+| TB-01 Triangle buyer post | “Shopping for a car around Raleigh, Durham or Chapel Hill? Explore current private-party listings on Gearboxe. A verified-email account can message sellers through the marketplace. Browse what is available today: [marketplace URL]” | Local organic social; confirm at least one relevant approved listing before posting. |
+| SS-01 seller invitation post | “Eligible private sellers in any U.S. state or DC can create a free Gearboxe listing and submit it for review. No invitation is needed. Selected Triangle sellers may receive additional onboarding help. Get started: [marketplace URL]” | Owned channels; confirm signup, moderation capacity and support route. |
+| CC-01 community contribution | “For anyone comparing private-party vehicles, Gearboxe lets you search by ZIP or browse nationwide. Inventory varies by area, with early outreach focused on the Triangle. Here is the current public inventory if community rules allow a link: [marketplace URL]” | Use only after the named owner checks that community's rules and records permission where required. |
+
+### Proposed first-month sequence
+
+The founder must approve the sequence and name a publisher and pause contact
+before a placement is scheduled. “Day” is relative to the recorded public
+go/no-go, not a promised calendar date. Each placement still requires the live
+inventory, destination, support-capacity and community-rule checks above.
+
+| Window | Proposed placement | Check before continuing |
+| --- | --- | --- |
+| Day 0 | Publish NB-01 on an approved owned channel after production smoke. | Confirm the national browse route and ZIP expansion work on mobile; record the exact post URL and owner. |
+| Day 1 | Publish SS-01 on an approved owned channel. | Confirm open U.S. seller signup, listing review capacity and a monitored help inbox. |
+| Days 2–3 | Publish TB-01 only if a current Triangle search has relevant approved inventory. | Record the checked search and remove or postpone the local claim if inventory is absent. |
+| Days 3–7 | Propose CC-01 separately to each selected community; post only where its rules permit and permission is recorded when required. | Review daily support/moderation load, spam reports and actual buyer–seller responses before adding another placement. |
+| Weeks 2–4 | Reuse only founder-approved assets where current listings and channel rules still support them; review weekly before scheduling the next set. | Compare dated counts with inventory and sample sizes. Keep paid placements at $0. |
 
 Before publication, record each placement in an approved private campaign tracker:
 
