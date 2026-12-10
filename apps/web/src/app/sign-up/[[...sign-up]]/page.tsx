@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { GoogleIcon } from "@/components/ui/google-icon";
 import { api } from "@/convex/_generated/api";
 import { listingReturnPath, policyConsentPath } from "@/lib/auth-return";
-import { clearSignupPolicyIntent, saveSignupPolicyIntent } from "@/lib/signup-policy-intent";
+import { bindSignupPolicyIntent, clearSignupPolicyIntent, saveSignupPolicyIntent } from "@/lib/signup-policy-intent";
 import { useAuth, useSignUp } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
 import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
@@ -70,7 +70,7 @@ export default function SignUpPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isLoaded) return;
+    if (!isLoaded || publishedPolicies === undefined) return;
 
     // Check if user is already signed in
     if (isSignedIn) {
@@ -138,6 +138,11 @@ export default function SignUpPage() {
       });
 
       if (completeSignUp.status === "complete") {
+        const intentToken = signupReturn && new URL(signupReturn, window.location.origin).searchParams.get("policyIntent");
+        if (intentToken && completeSignUp.createdUserId) {
+          try { bindSignupPolicyIntent(window.sessionStorage, intentToken, completeSignUp.createdUserId); }
+          catch { /* storage unavailable; manual acceptance remains available */ }
+        }
         await setActive({ session: completeSignUp.createdSessionId });
         try {
           router.push(signupReturn ?? policyConsentPath(window.location.search));
@@ -235,7 +240,7 @@ export default function SignUpPage() {
     );
   }
 
-  const policyNotice = publishedPolicies && <p className="text-sm text-gray-600">
+  const policyNotice = publishedPolicies === undefined ? <p className="text-sm text-gray-600" role="status">Loading signup terms...</p> : publishedPolicies && <p className="text-sm text-gray-600">
     By signing up, you accept the{" "}
     <a href={publishedPolicies.termsUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">Marketplace Terms (version {publishedPolicies.termsVersion})</a>{" "}
     and{" "}
@@ -395,7 +400,7 @@ export default function SignUpPage() {
             <Button
               type="submit"
               className="w-full bg-primary hover:bg-primary/90 text-white py-3 text-base font-medium"
-              disabled={isLoading}
+              disabled={isLoading || publishedPolicies === undefined}
             >
               {isLoading ? "Creating account..." : "Create account"}
             </Button>
@@ -418,8 +423,9 @@ export default function SignUpPage() {
               type="button"
               variant="outline"
               className="mt-6 w-full border-gray-200 hover:bg-gray-50"
-              disabled={isLoading}
+              disabled={isLoading || publishedPolicies === undefined}
               onClick={() => {
+                if (publishedPolicies === undefined) return;
                 setIsLoading(true);
                 setError("");
                 const afterSignup = beginSignup();

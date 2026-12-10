@@ -28,7 +28,11 @@ function fixture() {
     let predicates = [];
     const q = {
       withIndex(_index, callback) {
-        const builder = { eq(field, value) { predicates.push(row => row[field] === value); return builder; }, lt(field, value) { predicates.push(row => row[field] < value); return builder; } };
+        const builder = {
+          eq(field, value) { predicates.push(row => row[field] === value); return builder; },
+          lt(field, value) { predicates.push(row => row[field] < value); return builder; },
+          lte(field, value) { predicates.push(row => row[field] <= value); return builder; },
+        };
         callback(builder); return q;
       },
       collect: async () => (tables[table] ?? []).filter(row => predicates.every(p => p(row))),
@@ -138,6 +142,15 @@ test("suspending an account removes its active wanted requests and does not repu
   await trust.setSuspension._handler(f.ctx, { targetUserId: "other", suspended: false, reason: "spam" });
   assert.equal(f.tables.wantedRequests[0].status, "removed");
 });
+test("deleted account tombstones cannot receive a new suspension reason", async () => {
+  const f = fixture();
+  f.user.role = "admin";
+  const deleted = { _id: "deleted", role: "user", deletedAt: 123 };
+  f.tables.users.push(deleted);
+  await assert.rejects(trust.setSuspension._handler(f.ctx, { targetUserId: "deleted", suspended: true, reason: "spam" }), /Only regular user accounts/);
+  assert.equal(deleted.suspensionReason, undefined);
+  assert.equal(f.tables.adminAuditLog?.length ?? 0, 0);
+});
 test("expired documents and tagged orphan files are removed without deleting other storage",async()=>{
  const f=fixture();const storageId=await f.ctx.storage.store(new Blob(["old"],{type:"application/pdf; gearboxe=ownership-document"}));
  f.tables.ownershipDocuments=[{_id:"document",storageId,expiresAt:0}];await trust.cleanupDocuments._handler(f.ctx,{});assert.equal(f.blobs.size,0);
@@ -213,4 +226,27 @@ test("failed document signatures consume upload ticket issuance quota", async ()
   }
   await assert.rejects(trust.createDocumentUpload._handler(f.ctx, {}), /Too many/);
   assert.equal(f.blobs.size, 0);
+});
+
+test("ownership document access and storage cleanup share the exact expiry cutoff", async t => {
+  const start = Date.UTC(2026, 10, 1);
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const f = fixture();
+  const storageId = await f.ctx.storage.store(new Blob(["synthetic document"]));
+  f.tables.ownershipUploadLeases = [{ _id: "lease", userId: "owner", used: true, expiresAt: start + 1000 }];
+  const documentId = await records.recordDocument._handler(f.ctx, { leaseId: "lease", storageId });
+  const expiry = start + 30 * 86400000;
+
+  t.mock.timers.setTime(expiry - 1);
+  await trust.cleanupDocuments._handler(f.ctx, {});
+  assert.equal(await records.authorizeDownload._handler(f.ctx, { documentId }), storageId);
+  assert.equal(f.blobs.has(storageId), true);
+
+  t.mock.timers.setTime(expiry);
+  await assert.rejects(records.authorizeDownload._handler(f.ctx, { documentId }), /unavailable/);
+  await trust.cleanupDocuments._handler(f.ctx, {});
+  await trust.cleanupDocuments._handler(f.ctx, {});
+  assert.equal(await f.ctx.db.get(documentId), null);
+  assert.equal(f.blobs.has(storageId), false);
+  assert.deepEqual(f.deleted, [storageId]);
 });

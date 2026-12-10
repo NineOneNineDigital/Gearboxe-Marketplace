@@ -11,6 +11,7 @@ import { acceptsOffers, conversationForOffer, endCycle, setDealStatus } from "./
 import { effectiveClosure, priceInCents, purgeDeadline, RESPONSE_MS, REVIEW_MS } from "./lib/offerPolicy";
 import { closeThread, conflict, consumeProposalLimit, currentCycle, note, notify, offerNotice, unavailable } from "./lib/offerRecords";
 import type { Thread } from "./lib/offerRecords";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 const threadArgs = { threadId: v.id("offerThreads"), version: v.number() };
 type Context = QueryCtx | MutationCtx;
@@ -139,7 +140,7 @@ export const submit = mutation({
   args: { vehicleId: v.id("vehicles"), dollars: v.number(), requestId: v.string() },
   handler: async (ctx, { vehicleId, dollars, requestId }) => {
     requireEnabled();
-    const buyer = await requireCurrentUser(ctx);
+    const buyer = await requireMarketplaceConsent(ctx);
     assertBuyerEmailVerified(buyer);
     if (!/^[\w-]{1,128}$/.test(requestId)) throw new Error("Invalid offer request ID.");
     const priceCents = priceInCents(dollars);
@@ -201,6 +202,7 @@ export const respond = mutation({
       await closeThread(ctx, thread, action === "withdraw" ? "withdrawn" : "declined", now, user._id);
       return;
     }
+    await requireMarketplaceConsent(ctx);
     await contact(ctx, thread);
     if (user._id === thread.sellerId) {
       await recordEngagementResponse(ctx, thread.vehicleId, thread.buyerId, thread.sellerId, now, "active");

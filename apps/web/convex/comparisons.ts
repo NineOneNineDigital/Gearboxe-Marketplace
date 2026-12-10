@@ -4,6 +4,7 @@ import { requireCurrentUser } from "./lib/authorization";
 import { assertBuyerEmailVerified } from "./lib/trustGuards";
 import { isPublicVehicleFromActiveSeller, publicVehicle } from "./lib/vehicleVisibility";
 import { resolveVehicleMedia } from "./lib/vehicleMedia";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 const MAX_PER_DAY = 20;
 const DAY_MS = 86_400_000;
@@ -11,7 +12,7 @@ const DAY_MS = 86_400_000;
 export const create = mutation({
   args: { vehicleIds: v.array(v.id("vehicles")) },
   handler: async (ctx, { vehicleIds }) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     assertBuyerEmailVerified(user);
     if (vehicleIds.length < 2 || vehicleIds.length > 4 || new Set(vehicleIds).size !== vehicleIds.length) {
       throw new Error("Choose two to four different vehicles");

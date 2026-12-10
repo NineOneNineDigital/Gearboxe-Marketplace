@@ -3,7 +3,7 @@
 import { AuthShell } from "@/components/ui/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { listingReturnPath } from "@/lib/auth-return";
+import { listingReturnPath, policyConsentPath } from "@/lib/auth-return";
 import { clearSignupPolicyIntent, matchingSignupPolicyIntent } from "@/lib/signup-policy-intent";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@clerk/nextjs";
@@ -16,7 +16,7 @@ function clearIntent() {
 }
 
 export default function AcceptPoliciesPage() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const status = useQuery(api.users.currentPolicyStatus, isSignedIn ? {} : "skip");
   const acceptPolicies = useMutation(api.users.acceptPolicies);
   const router = useRouter();
@@ -35,8 +35,9 @@ export default function AcceptPoliciesPage() {
   useEffect(() => {
     if (!isLoaded || returnTo === null) return;
     if (!isSignedIn) {
-      router.replace(`/sign-in?next=${encodeURIComponent(returnTo)}`);
-    } else if (status && (!status.published || status.accepted)) {
+      clearIntent();
+      router.replace(`/sign-in?next=${encodeURIComponent(policyConsentPath(window.location.search))}`);
+    } else if (status && (!status.published || status.accepted || status.exempt)) {
       router.replace(returnTo);
     }
   }, [isLoaded, isSignedIn, returnTo, router, status]);
@@ -46,9 +47,9 @@ export default function AcceptPoliciesPage() {
   const accepted = pairKey !== null && acceptedForPair === pairKey;
 
   useEffect(() => {
-    if (!isSignedIn || !pair || !status?.provisioned || status.accepted || !returnTo || !signupIntentToken || attemptedIntent.current === signupIntentToken) return;
+    if (!isSignedIn || !userId || !pair || !status?.provisioned || status.accepted || status.exempt || !returnTo || !signupIntentToken || attemptedIntent.current === signupIntentToken) return;
     let valid = false;
-    try { valid = matchingSignupPolicyIntent(window.sessionStorage, pair, signupIntentToken); } catch { /* storage unavailable */ }
+    try { valid = matchingSignupPolicyIntent(window.sessionStorage, pair, signupIntentToken, userId); } catch { /* storage unavailable */ }
     if (!valid) return;
     attemptedIntent.current = signupIntentToken;
     setBusy(true);
@@ -59,7 +60,7 @@ export default function AcceptPoliciesPage() {
         setError("We could not record your signup acceptance. Please review the current policies and agree below.");
       })
       .finally(() => setBusy(false));
-  }, [acceptPolicies, isSignedIn, pair, returnTo, router, signupIntentToken, status]);
+  }, [acceptPolicies, isSignedIn, pair, returnTo, router, signupIntentToken, status, userId]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -82,7 +83,7 @@ export default function AcceptPoliciesPage() {
   return <AuthShell area="market">
     <Card className="space-y-5 border-gray-200 bg-white p-6 shadow-lg sm:p-8">
       <h1 className="text-2xl font-semibold text-gray-900">Review marketplace policies</h1>
-      {(!isLoaded || returnTo === null || (isSignedIn && status === undefined) || !pair || status?.accepted) ?
+      {(!isLoaded || returnTo === null || (isSignedIn && status === undefined) || !pair || status?.accepted || status?.exempt) ?
         <p role="status" className="text-sm text-gray-600">Continuing to your account…</p> :
         !status.provisioned ? <div className="space-y-3">
           <p role="status" className="text-sm text-gray-600">Finishing your account setup. Your policy choice has not been recorded yet.</p>

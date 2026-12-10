@@ -17,5 +17,8 @@ crons.interval("purge expired ownership documents", { hours: 1 }, internal.trust
 crons.interval("recover pending email deliveries", { minutes: 1 }, internal.emailRecords.sweep, {});
 crons.interval("purge old email delivery metadata", { hours: 24 }, internal.emailRecords.cleanup, {});
 crons.interval("recover event checkout and refunds", { minutes: 1 }, internal.registrationPayments.sweep, {});
+crons.interval("purge completed Stripe webhook replay guards", { hours: 24 }, internal.paymentWebhookRecords.purgeCompleted, { cursor: null });
 crons.interval("promote eligible event waitlists", { minutes: 1 }, internal.eventWaitlist.sweep, {});
+crons.interval("apply approved record retention", { hours: 24 }, internal.retention.sweep, { phase: "trustNotes", cursor: null });
+crons.interval("apply event record retention", { hours: 24 }, internal.eventRetention.cleanup, { phase: "checkins", cursor: null });
 export default crons;

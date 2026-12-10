@@ -5,11 +5,30 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { syncDiscovery } from "./lib/discoveryIndex";
 import { onOfferListingTransition } from "./lib/offerListing";
+import { isRecordHeld } from "./lib/retentionHolds";
 import { removeMedia } from "./mediaRecords";
 
-const phases = ["vehicles", "wanted", "photoPublicSelections", "ownershipUploadLeases", "vinDecodeLimits", "trustRateLimits", "userBlocks", "photoRequestUploads", "wantedReplyUploads", "comparisons", "favorites", "savedSearches", "recentViews", "notifications", "listingNotifications", "emailOutbox", "vehicleMedia", "done"] as const;
+const phases = ["vehicles", "wanted", "photoPublicSelections", "ownershipUploadLeases", "pendingTrustReviews", "vinDecodeLimits", "trustRateLimits", "userBlocks", "blockedByOthers", "photoRequestUploads", "wantedReplyUploads", "comparisons", "favorites", "savedSearches", "recentViews", "notifications", "listingNotifications", "emailOutbox", "vehicleMedia", "done"] as const;
 type Phase = typeof phases[number];
 const phaseValidator = v.union(...phases.map(phase => v.literal(phase)));
+
+// Run once after deploying the pending-review cancellation phase. Existing
+// tombstones and cleanup chains already past that phase need a fresh pass.
+export const backfillPendingTrustReviews = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("users").paginate({ cursor, numItems: 50 });
+    let scheduled = 0;
+    for (const user of page.page) if (user.deletedAt !== undefined) {
+      await ctx.scheduler.runAfter(0, internal.accountDeletion.cleanup,
+        { userId: user._id, phase: "pendingTrustReviews", cursor: null });
+      scheduled++;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.accountDeletion.backfillPendingTrustReviews,
+      { cursor: page.continueCursor });
+    return { scanned: page.page.length, scheduled, isDone: page.isDone };
+  },
+});
 
 // Recovery entry point for deployment operators when a scheduled page fails.
 // Starting at the first phase is safe because every phase is repeatable and
@@ -46,6 +65,8 @@ export const cleanup = internalMutation({
   handler: async (ctx, { userId, phase, cursor }) => {
     const user = await ctx.db.get(userId);
     if (!user || user.deletedAt === undefined || phase === "done") return;
+    if (user.suspendedAt !== undefined || user.suspensionReason !== undefined)
+      await ctx.db.patch(userId, { suspendedAt: undefined, suspensionReason: undefined });
     if (phase === "vehicles") {
       const page = await ctx.db.query("vehicles").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 1 });
       for (const vehicle of page.page) {
@@ -71,7 +92,7 @@ export const cleanup = internalMutation({
       for (const row of page.page) await ctx.db.patch(row._id, { status: "deleted", deletedAt: user.deletedAt,
         title: "", maxBudget: 0, zip: "", area: "", radiusMiles: undefined, make: undefined,
         model: undefined, yearMin: undefined, yearMax: undefined, maxMileage: undefined,
-        transmission: undefined, details: undefined, updatedAt: Date.now() });
+        transmission: undefined, details: undefined, moderationReason: undefined, updatedAt: Date.now() });
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }
@@ -89,6 +110,15 @@ export const cleanup = internalMutation({
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }
+    if (phase === "pendingTrustReviews") {
+      const review = await ctx.db.query("identityReviews").withIndex("by_user", q => q.eq("userId", userId)).unique();
+      if (review?.status === "pending") await ctx.db.patch(review._id, { status: "cancelled", updatedAt: user.deletedAt });
+      const page = await ctx.db.query("ownershipDocuments").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 50 });
+      for (const document of page.page) if (document.status === "pending")
+        await ctx.db.patch(document._id, { status: "cancelled" });
+      await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
+      return;
+    }
     if (phase === "vinDecodeLimits") {
       const page = await ctx.db.query("vinDecodeLimits").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 50 });
       for (const row of page.page) await ctx.db.delete(row._id);
@@ -101,9 +131,11 @@ export const cleanup = internalMutation({
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }
-    if (phase === "userBlocks") {
-      const page = await ctx.db.query("userBlocks").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 50 });
-      for (const row of page.page) await ctx.db.delete(row._id);
+    if (phase === "userBlocks" || phase === "blockedByOthers") {
+      const page = phase === "userBlocks"
+        ? await ctx.db.query("userBlocks").withIndex("by_user", q => q.eq("userId", userId)).paginate({ cursor, numItems: 50 })
+        : await ctx.db.query("userBlocks").withIndex("by_blocked_user", q => q.eq("blockedUserId", userId)).paginate({ cursor, numItems: 50 });
+      for (const row of page.page) if (!await isRecordHeld(ctx, "userBlocks", row._id)) await ctx.db.delete(row._id);
       await continueAt(ctx, userId, phase, page.isDone, page.continueCursor);
       return;
     }

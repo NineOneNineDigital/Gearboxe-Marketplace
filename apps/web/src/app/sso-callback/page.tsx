@@ -2,6 +2,7 @@
 
 import { AuthShell } from "@/components/ui/auth-shell";
 import { policyConsentPath } from "@/lib/auth-return";
+import { bindSignupPolicyIntent } from "@/lib/signup-policy-intent";
 import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +21,16 @@ export default function SsoCallbackPage() {
       secondFactorUrl: "/sign-in",
       signInFallbackRedirectUrl: "/myAccount",
       signUpFallbackRedirectUrl: policyConsentPath(""),
+    }, async to => {
+      try {
+        const destination = new URL(to, window.location.origin);
+        if (destination.origin === window.location.origin && destination.pathname === "/accept-policies") {
+          const token = destination.searchParams.get("policyIntent");
+          const createdUserId = clerk.client.signUp.createdUserId;
+          if (token && createdUserId) bindSignupPolicyIntent(window.sessionStorage, token, createdUserId);
+        }
+      } catch { /* malformed destination or storage unavailable; manual acceptance remains available */ }
+      window.location.assign(to);
     }).catch(() => setError(true));
   }, [clerk]);
 

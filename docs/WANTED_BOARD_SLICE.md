@@ -4,6 +4,10 @@ The public `/wanted` board shows active requests with a general city and state, 
 
 Requests expire 30 days after creation or a Still looking action. A minute-level sweep marks them expired so subscribed boards update; public reads also check the deadline directly. Expired and closed requests appear only in the owner's Past list. A scheduled job fires three days before expiry, with an hourly recovery sweep. It creates one in-app notification and, subject to notification preferences, one email outbox event. Reminders use the expiry timestamp in their dedupe key so renewal starts a new cycle. Buyer removal hides the request from the board and owner list and clears ZIP, title, budget, area, criteria, and details from the source row. The row retains a stable reference for reports and existing conversations; original context remains in participant-only conversation snapshots.
 
+## Isolated lifecycle verification
+
+On December 7, 2026, an isolated local Convex backend at commit `4f16d8f9` held synthetic due-reminder and due-expiry requests. Running the real `wanted:remindExpiring` mutation twice produced exactly one in-app reminder and one generic pending email-outbox record. After a fixture changed the first request to a fresh 30-day expiry, its old `wanted:remindOne` job produced no second reminder. Running `wanted:expireDue` expired only the due request. The disposable backend and fixture were removed afterward. This check did not run the authenticated `stillLooking` mutation or deliver email through a provider; those and hosted mobile/race checks remain for GBXMRKT-43 signoff.
+
 ## Follow-on dependencies
 
 - GBXMRKT-44 now supports request-based conversations and snapshots title, budget, and criteria at the first participant interaction. Staging must verify the full seller-to-buyer flow and participant-only access after request deletion.
