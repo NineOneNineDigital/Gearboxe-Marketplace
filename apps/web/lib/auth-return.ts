@@ -12,6 +12,13 @@ export function policyConsentPath(search: string): string {
   return `/accept-policies?next=${encodeURIComponent(listingReturnPath(search))}`;
 }
 
+export function listingEditorSignInPath(editId: string | null): string {
+  const destination = editId && /^[a-z0-9]+$/i.test(editId)
+    ? `/myAccount/new-listing?edit=${editId}`
+    : "/myAccount/new-listing";
+  return `/sign-in?next=${encodeURIComponent(destination)}`;
+}
+
 // Sign-in may resume a pending signup's consent handoff. Rebuild the nested
 // path rather than trusting a URL supplied in the outer `next` parameter. A
 // signup intent is deliberately dropped: signing in may switch accounts.
