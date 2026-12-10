@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { isAdmin, requireCurrentUser } from "./lib/authorization";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 import { assertCanContact } from "./lib/trustGuards";
 
 const ABANDONED_MS = 24 * 60 * 60 * 1000;
@@ -38,7 +39,7 @@ export const deleteUpload = mutation({ args: { photoId: v.id("photoRequestPhotos
 } });
 
 export const createLease = internalMutation({ args: { requestId: v.id("photoRequests"), token: v.string() }, handler: async (ctx, args) => {
-  const seller = await requireCurrentUser(ctx);
+  const seller = await requireMarketplaceConsent(ctx);
   const request = await ctx.db.get(args.requestId);
   if (!request || request.sellerId !== seller._id || !activeRequest(request.status)) throw new Error("Photo request unavailable");
   await assertCanContact(ctx, seller._id, request.buyerId);

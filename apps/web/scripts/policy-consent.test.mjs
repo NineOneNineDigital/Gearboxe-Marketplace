@@ -14,7 +14,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const users = await import("../convex/users.ts");
-const { recordPolicyAcceptance, currentPolicyStatus, PUBLISHED_POLICY_PAIR } = await import("../convex/lib/policyConsent.ts");
+const { availablePolicyPair, recordPolicyAcceptance, currentPolicyStatus, requireMarketplaceConsent, PUBLISHED_POLICY_PAIR } = await import("../convex/lib/policyConsent.ts");
 // Synthetic release fixtures are never a published registry or policy approval.
 const first = { termsVersion: "test-terms-1", privacyVersion: "test-privacy-1", termsEffectiveAt: 1, privacyEffectiveAt: 1,
   termsUrl: "/terms/test-terms-1", privacyUrl: "/privacy/test-privacy-1" };
@@ -39,6 +39,7 @@ function fixture(t) {
     };
     const q = {
       withIndex(_, fn) { fn(builder); return q; }, order(value) { direction = value; return q; },
+      async first() { return matches()[0] ?? null; },
       async unique() { const found = matches(); assert.ok(found.length < 2); return found[0] ?? null; },
       async paginate({ cursor, numItems }) {
         assert.ok(numItems <= 50);
@@ -56,7 +57,7 @@ function fixture(t) {
     }, get: async id => Object.values(tables).flat().find(row => row._id === id) ?? null },
   };
   return { ctx, rows, as: id => { actor = id; }, at: value => { now = value; },
-    record: (input = acceptance(first), pair = first) => recordPolicyAcceptance(ctx, input, pair),
+    record: (input = acceptance(first), pair = first, cutoverAt = 100) => recordPolicyAcceptance(ctx, input, pair, cutoverAt),
     call: (fn, args = {}) => fn._handler(ctx, args) };
 }
 
@@ -64,22 +65,55 @@ test("no approved policies means public acceptance is disabled without writes", 
   const f = fixture(t);
   assert.equal(PUBLISHED_POLICY_PAIR, null);
   assert.equal(await f.call(users.publishedPolicies), null);
-  assert.deepEqual(await f.call(users.currentPolicyStatus), { published: null, provisioned: true, accepted: false });
+  assert.deepEqual(await f.call(users.currentPolicyStatus), { published: null, provisioned: true, accepted: false, exempt: false });
   await assert.rejects(f.call(users.acceptPolicies, acceptance(first)), /not available/);
+  assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
+test("only a complete, effective release can be presented at signup", async t => {
+  const f = fixture(t);
+  assert.equal(availablePolicyPair(), null);
+  assert.equal(availablePolicyPair(first, 100), first);
+  await assert.rejects(currentPolicyStatus(f.ctx, first, null), /not configured/);
+  await assert.rejects(currentPolicyStatus(f.ctx, null, 100), /not configured/);
+  assert.throws(() => availablePolicyPair(first, null), /not configured/);
+  assert.throws(() => availablePolicyPair(null, 100), /not configured/);
+  assert.throws(() => availablePolicyPair({ ...first, termsEffectiveAt: 10_001 }, 100), /not available/);
+  assert.throws(() => availablePolicyPair({ ...first, privacyEffectiveAt: 10_001 }, 100), /not available/);
+  await assert.rejects(currentPolicyStatus(f.ctx, { ...first, termsEffectiveAt: 10_001 }, 100), /not available/);
+  await assert.rejects(requireMarketplaceConsent(f.ctx, { ...first, termsEffectiveAt: 10_001 }, 100), /not available/);
+  await assert.rejects(f.record(acceptance(first), first, null), /not configured/);
+  await assert.rejects(f.record(acceptance(first), null, 100), /not configured/);
+  await assert.rejects(f.record(acceptance(first), { ...first, termsEffectiveAt: 10_001 }), /not available/);
+  await assert.rejects(f.record(acceptance(first), { ...first, privacyEffectiveAt: 10_001 }), /not available/);
   assert.equal(f.rows("policyAcceptances").length, 0);
 });
 
 test("current acceptance status is private, provision-aware and version-specific", async t => {
   const f = fixture(t);
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100), { published: first, provisioned: true, accepted: false, exempt: false });
   await f.record();
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: true, accepted: true });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100), { published: first, provisioned: true, accepted: true, exempt: false });
   const next = { ...first, privacyVersion: "test-privacy-2", privacyUrl: "/privacy/test-privacy-2" };
-  assert.deepEqual(await currentPolicyStatus(f.ctx, next), { published: next, provisioned: true, accepted: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, next, 100), { published: next, provisioned: true, accepted: false, exempt: false });
   f.as("other");
-  assert.equal((await currentPolicyStatus(f.ctx, first)).accepted, false);
+  assert.equal((await currentPolicyStatus(f.ctx, first, 100)).accepted, false);
   f.as("new-clerk-account");
-  assert.deepEqual(await currentPolicyStatus(f.ctx, first), { published: first, provisioned: false, accepted: false });
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100), { published: first, provisioned: false, accepted: false, exempt: false });
+});
+
+test("policy status explicitly exempts only signed pre-cutover accounts", async t => {
+  const f = fixture(t);
+  const owner = f.rows("users").find(row => row._id === "owner");
+  owner.clerkCreatedAt = 99;
+  assert.deepEqual(await currentPolicyStatus(f.ctx, first, 100),
+    { published: first, provisioned: true, accepted: false, exempt: true });
+  assert.equal(f.rows("policyAcceptances").length, 0);
+  owner.clerkCreatedAt = 100;
+  assert.equal((await currentPolicyStatus(f.ctx, first, 100)).exempt, false);
+  owner.clerkCreatedAt = undefined;
+  owner.createdAt = 1;
+  assert.equal((await currentPolicyStatus(f.ctx, first, 100)).exempt, false);
 });
 
 test("explicit consent, exact current pair and effective dates are required", async t => {
@@ -136,6 +170,133 @@ test("legacy users and duplicate Clerk callbacks never receive invented acceptan
   await f.call(users.upsertFromClerk, { data });
   assert.equal(f.rows("users").filter(row => row.externalId === "clerk-new").length, 1);
   assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
+test("signed Clerk creation time survives delayed webhook delivery and cannot be rewritten", async t => {
+  const f = fixture(t);
+  const deliveredAt = 1_800_000_000_000;
+  const createdAt = 1_700_000_000_000;
+  f.at(deliveredAt);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  const data = { id: "clerk-legacy", created_at: createdAt, email_addresses: [], phone_numbers: [] };
+  await f.call(users.upsertFromClerk, { data });
+  const row = f.rows("users").find(user => user.externalId === data.id);
+  assert.equal(row.createdAt, deliveredAt);
+  assert.equal(row.clerkCreatedAt, createdAt);
+  await f.call(users.upsertFromClerk, { data: { ...data, created_at: createdAt + 1000 } });
+  assert.equal(row.clerkCreatedAt, createdAt);
+  assert.equal((await f.call(users.getUserById, { id: row._id })).clerkCreatedAt, undefined);
+});
+
+test("invalid Clerk creation time remains unknown until a valid signed callback", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  const data = { id: "clerk-unknown", created_at: Number.MAX_SAFE_INTEGER, email_addresses: [], phone_numbers: [] };
+  await f.call(users.upsertFromClerk, { data });
+  const row = f.rows("users").find(user => user.externalId === data.id);
+  assert.equal(row.clerkCreatedAt, undefined);
+  await f.call(users.upsertFromClerk, { data: { ...data, created_at: 1_700_000_000_000 } });
+  assert.equal(row.clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
+test("manual Clerk backfill audits missing times and updates only matching active accounts", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  const owner = f.rows("users").find(row => row._id === "owner");
+  owner.email = "keep@example.com";
+  f.rows("users").find(row => row._id === "admin").clerkCreatedAt = 1_700_000_000_000;
+  f.rows("users").find(row => row._id === "superAdmin").deletedAt = 1;
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  const audit = await f.call(users.consentBackfillAudit, { paginationOpts: { cursor: null, numItems: 10 } });
+  assert.deepEqual(audit.page.map(row => row.userId), ["owner", "other"]);
+  assert.equal("email" in audit.page[0], false);
+  const classifiedPage = await f.call(users.consentBackfillAudit, { paginationOpts: { cursor: "2", numItems: 1 } });
+  assert.deepEqual(classifiedPage.page, []);
+  assert.equal(classifiedPage.isDone, false);
+  assert.equal(classifiedPage.continueCursor, "3");
+  await assert.rejects(f.call(users.consentBackfillCandidates, { userIds: ["owner", "owner"] }), /distinct/);
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "owner", clerkUserId: "wrong", clerkCreatedAt: 1_700_000_000_000 }), "skipped");
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "owner", clerkUserId: "owner", clerkCreatedAt: 1_700_000_000_000 }), "recorded");
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "owner", clerkUserId: "owner", clerkCreatedAt: 1_700_000_000_001 }), "already_recorded");
+  assert.equal(owner.email, "keep@example.com");
+  assert.equal(owner.clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(await f.call(users.applyClerkCreationBackfill, { userId: "superAdmin", clerkUserId: "superAdmin", clerkCreatedAt: 1_700_000_000_000 }), "skipped");
+  await assert.rejects(f.call(users.applyClerkCreationBackfill, { userId: "other", clerkUserId: "other", clerkCreatedAt: Number.MAX_SAFE_INTEGER }), /Invalid Clerk/);
+});
+
+test("manual Clerk lookup leaves missing accounts unresolved without rewriting profile fields", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  f.ctx.runQuery = async (_reference, args) => f.call(users.consentBackfillCandidates, args);
+  f.ctx.runMutation = async (_reference, args) => f.call(users.applyClerkCreationBackfill, args);
+  const oldKey = process.env.CLERK_SECRET_KEY;
+  process.env.CLERK_SECRET_KEY = "sk_test_fixture";
+  t.after(() => { if (oldKey === undefined) delete process.env.CLERK_SECRET_KEY; else process.env.CLERK_SECRET_KEY = oldKey; });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(url, /^https:\/\/api\.clerk\.com\/v1\/users\//);
+    assert.equal(options.headers.Authorization, "Bearer sk_test_fixture");
+    if (url.endsWith("/other")) return new Response(null, { status: 404 });
+    return Response.json({ id: "owner", created_at: 1_700_000_000_000 });
+  });
+  const result = await f.call(users.backfillClerkCreationTimes, { userIds: ["owner", "other"] });
+  assert.deepEqual(result, { recorded: 1, skipped: 0, unresolved: ["other"] });
+  assert.equal(f.rows("users").find(row => row._id === "owner").clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(f.rows("users").find(row => row._id === "other").clerkCreatedAt, undefined);
+  assert.equal(f.rows("policyAcceptances").length, 0);
+});
+
+test("a failed Clerk batch can be retried without changing an earlier recorded time", async t => {
+  const f = fixture(t);
+  f.at(1_800_000_000_000);
+  f.ctx.db.patch = async (id, patch) => Object.assign(f.rows("users").find(row => row._id === id), patch);
+  f.ctx.runQuery = async (_reference, args) => f.call(users.consentBackfillCandidates, args);
+  f.ctx.runMutation = async (_reference, args) => f.call(users.applyClerkCreationBackfill, args);
+  const oldKey = process.env.CLERK_SECRET_KEY;
+  process.env.CLERK_SECRET_KEY = "sk_test_fixture";
+  t.after(() => { if (oldKey === undefined) delete process.env.CLERK_SECRET_KEY; else process.env.CLERK_SECRET_KEY = oldKey; });
+  let failSecond = true;
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("/other") && failSecond) return new Response(null, { status: 503 });
+    return Response.json({ id: url.endsWith("/other") ? "other" : "owner", created_at: 1_700_000_000_000 });
+  });
+  await assert.rejects(f.call(users.backfillClerkCreationTimes, { userIds: ["owner", "other"] }), /lookup failed \(503\)/);
+  assert.equal(f.rows("users").find(row => row._id === "owner").clerkCreatedAt, 1_700_000_000_000);
+  failSecond = false;
+  assert.deepEqual(await f.call(users.backfillClerkCreationTimes, { userIds: ["owner", "other"] }),
+    { recorded: 1, skipped: 1, unresolved: [] });
+  assert.equal(f.rows("users").find(row => row._id === "owner").clerkCreatedAt, 1_700_000_000_000);
+  assert.equal(f.rows("users").find(row => row._id === "other").clerkCreatedAt, 1_700_000_000_000);
+});
+
+test("signup action gate exempts only known legacy accounts and accepted new accounts", async t => {
+  const f = fixture(t);
+  const cutoff = 100;
+  const legacy = f.rows("users").find(row => row._id === "owner");
+  legacy.clerkCreatedAt = 99;
+  assert.equal((await requireMarketplaceConsent(f.ctx, first, cutoff))._id, "owner");
+  legacy.clerkCreatedAt = 100;
+  await assert.rejects(requireMarketplaceConsent(f.ctx, first, cutoff), /Accept the marketplace/);
+  await f.record();
+  assert.equal((await requireMarketplaceConsent(f.ctx, first, cutoff))._id, "owner");
+  const second = { ...first, privacyVersion: "test-privacy-2", privacyUrl: "/privacy/test-privacy-2" };
+  assert.equal((await requireMarketplaceConsent(f.ctx, second, cutoff))._id, "owner");
+  legacy.clerkCreatedAt = undefined;
+  assert.equal((await requireMarketplaceConsent(f.ctx, second, cutoff))._id, "owner");
+  f.as("other");
+  await assert.rejects(requireMarketplaceConsent(f.ctx, second, cutoff), /Accept the marketplace/);
+});
+
+test("incomplete signup policy configuration fails closed without changing disabled development behavior", async t => {
+  const f = fixture(t);
+  assert.equal((await requireMarketplaceConsent(f.ctx))._id, "owner");
+  await assert.rejects(requireMarketplaceConsent(f.ctx, first, null), /not configured/);
+  await assert.rejects(requireMarketplaceConsent(f.ctx, null, 100), /not configured/);
+  await assert.rejects(requireMarketplaceConsent(f.ctx, first, NaN), /not configured/);
+  f.as(null);
+  await assert.rejects(requireMarketplaceConsent(f.ctx), /Authentication/);
 });
 
 test("owner-only history and public users reveal no other account consent metadata", async t => {

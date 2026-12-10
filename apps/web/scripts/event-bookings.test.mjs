@@ -193,6 +193,11 @@ test("historical settlement and owner receipts remain accessible when popups are
     const mine = await bookings.getMine._handler(f.ctx, {});
     assert.equal(mine.registrations[0]._id, result.registrationId);
     assert.equal(mine.payments.length, 1);
+    await f.ctx.db.patch(result.paymentRecordId, { status: "refund_failed" });
+    await assert.rejects(bookings.paymentOperations._handler(f.ctx, {}), /Admin/);
+    f.as("admin");
+    const operations = await bookings.paymentOperations._handler(f.ctx, {});
+    assert.equal(operations.failedRefunds[0]._id, result.paymentRecordId);
   } finally {
     process.env.NEXT_PUBLIC_POPUP_PAYMENTS_ENABLED = "true";
   }

@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GoogleIcon } from "@/components/ui/google-icon";
-import { listingReturnPath } from "@/lib/auth-return";
+import { listingReturnPath, signInReturnPath } from "@/lib/auth-return";
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import Link from "next/link";
@@ -36,7 +36,7 @@ function savedOAuthReturnPath() {
     if (!raw) return "/myAccount";
     const saved = JSON.parse(raw) as { path?: unknown; at?: unknown };
     if (typeof saved.path !== "string" || typeof saved.at !== "number" || Date.now() - saved.at > 5 * 60_000) return "/myAccount";
-    return listingReturnPath(`?next=${encodeURIComponent(saved.path)}`);
+    return signInReturnPath(`?next=${encodeURIComponent(saved.path)}`);
   } catch {
     return "/myAccount";
   }
@@ -57,7 +57,9 @@ export default function SignInPage() {
   const [mode, setMode] = useState<"password" | "second-factor">("password");
   const resumingSecondFactor = useRef(false);
 
-  useEffect(() => setReturnTo(listingReturnPath(window.location.search)), []);
+  useEffect(() => setReturnTo(signInReturnPath(window.location.search)), []);
+  const signupDestination = returnTo.startsWith("/accept-policies?")
+    ? listingReturnPath(returnTo.slice("/accept-policies".length)) : returnTo;
 
   // Clerk returns OAuth sign-ins needing another factor to this route.
   useEffect(() => {
@@ -80,7 +82,7 @@ export default function SignInPage() {
     if (authLoaded && isSignedIn) {
       const timer = setTimeout(() => {
         const destination = new URLSearchParams(window.location.search).has("next")
-          ? listingReturnPath(window.location.search)
+          ? signInReturnPath(window.location.search)
           : sessionStorage.getItem(OAUTH_RETURN_KEY) ? savedOAuthReturnPath() : returnTo;
         sessionStorage.removeItem(OAUTH_RETURN_KEY);
         window.location.replace(destination);
@@ -137,7 +139,8 @@ export default function SignInPage() {
 
     // Check if user is already signed in
     if (isSignedIn) {
-      window.location.replace(returnTo);
+      window.location.replace(new URLSearchParams(window.location.search).has("next")
+        ? signInReturnPath(window.location.search) : returnTo);
       return;
     }
 
@@ -163,7 +166,8 @@ export default function SignInPage() {
         errorMessage.includes("session already exists") ||
         errorMessage.includes("already signed in")
       ) {
-        window.location.replace(returnTo);
+        window.location.replace(new URLSearchParams(window.location.search).has("next")
+          ? signInReturnPath(window.location.search) : returnTo);
         return;
       }
 
@@ -335,11 +339,11 @@ export default function SignInPage() {
               onClick={() => {
                 setIsLoading(true);
                 setError("");
-                sessionStorage.setItem(OAUTH_RETURN_KEY, JSON.stringify({ path: listingReturnPath(window.location.search), at: Date.now() }));
+                sessionStorage.setItem(OAUTH_RETURN_KEY, JSON.stringify({ path: signInReturnPath(window.location.search), at: Date.now() }));
                 void signIn?.authenticateWithRedirect({
                   strategy: "oauth_google",
                   redirectUrl: "/sso-callback",
-                  redirectUrlComplete: listingReturnPath(window.location.search),
+                  redirectUrlComplete: signInReturnPath(window.location.search),
                 }).catch((err: unknown) => {
                   setError(isClerkAPIResponseError(err) ? err.errors[0]?.message || "Google sign-in could not start" : "Google sign-in could not start");
                   setIsLoading(false);
@@ -356,7 +360,7 @@ export default function SignInPage() {
           <p className="text-sm text-gray-500">
             Don&apos;t have an account?{" "}
             <Link
-              href={returnTo === "/myAccount" ? "/sign-up" : `/sign-up?next=${encodeURIComponent(returnTo)}`}
+              href={signupDestination === "/myAccount" ? "/sign-up" : `/sign-up?next=${encodeURIComponent(signupDestination)}`}
               className="font-medium text-primary hover:text-primary/80"
             >
               Sign up here

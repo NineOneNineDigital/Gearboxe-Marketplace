@@ -9,6 +9,7 @@ import {
   isConversationParticipant,
   requireCurrentUser,
 } from "./lib/authorization";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 export const sendMessage = mutation({
   args: {
@@ -17,7 +18,7 @@ export const sendMessage = mutation({
     content: v.string(),
   },
   handler: async (ctx, args) => {
-    const currentUser = await requireCurrentUser(ctx);
+    const currentUser = await requireMarketplaceConsent(ctx);
     await assertCanContact(ctx, currentUser._id, args.recipientId);
     await consumeRateLimit(ctx, currentUser._id, "message");
     const content = args.content.trim();

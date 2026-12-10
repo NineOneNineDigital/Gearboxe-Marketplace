@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listingReturnPath, policyConsentPath } from "../lib/auth-return.ts";
+import { listingReturnPath, policyConsentPath, signInReturnPath } from "../lib/auth-return.ts";
 
 test("sign-in return path accepts public listings and exact seller editor destinations", () => {
   assert.equal(listingReturnPath("?next=%2Fvehicles%2Fabc123"), "/vehicles/abc123");
@@ -22,6 +22,26 @@ test("policy consent handoff preserves only validated local return paths", () =>
   assert.equal(handoff, `/accept-policies?next=${encodeURIComponent(listing)}`);
   assert.equal(listingReturnPath(new URL(handoff, "https://gearboxe.test").search), listing);
   assert.equal(policyConsentPath("?next=https%3A%2F%2Foutside.example"), "/accept-policies?next=%2FmyAccount");
+});
+
+test("a lost signup session resumes consent without carrying acceptance intent across accounts", () => {
+  const destination = "/myAccount/my-requests";
+  const token = "c0e9688d-2cc9-4ba4-852f-9a08a3315525";
+  const handoff = `/accept-policies?next=${encodeURIComponent(destination)}&policyIntent=${token}`;
+  assert.equal(signInReturnPath(`?next=${encodeURIComponent(handoff)}`),
+    `/accept-policies?next=${encodeURIComponent(destination)}`);
+  assert.equal(signInReturnPath(`?next=${encodeURIComponent(policyConsentPath(`?next=${encodeURIComponent(destination)}`))}`),
+    `/accept-policies?next=${encodeURIComponent(destination)}`);
+  assert.equal(signInReturnPath(`?next=${encodeURIComponent("/vehicles/car123")}`), "/vehicles/car123");
+  for (const hostile of [
+    "/accept-policies?next=https://outside.example&policyIntent=bad",
+    `/accept-policies?next=${encodeURIComponent(destination)}&policyIntent=${token}&return=https://outside.example`,
+    `/accept-policies?next=${encodeURIComponent(destination)}&next=%2Fvehicles%2Fother`,
+  ]) {
+    const result = signInReturnPath(`?next=${encodeURIComponent(hostile)}`);
+    assert.ok(result === "/myAccount" || result === "/accept-policies?next=%2FmyAccount");
+    assert.equal(result.includes("outside.example"), false);
+  }
 });
 
 

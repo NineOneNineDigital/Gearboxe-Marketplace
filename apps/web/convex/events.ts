@@ -72,6 +72,7 @@ export const createEvent = mutation({
     cityId: v.id("cities"),
     name: v.string(),
     date: v.number(),
+    endsAt: v.optional(v.number()),
     location: v.string(),
     address: v.string(),
     capacity: v.number(),
@@ -80,6 +81,7 @@ export const createEvent = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     validateEvent(args);
+    if (args.endsAt !== undefined && (!Number.isFinite(args.endsAt) || args.endsAt < args.date)) throw new Error("Event end must be at or after its start");
     const eventId = await ctx.db.insert("events", {
       ...args,
       createdAt: Date.now(),
@@ -144,6 +146,7 @@ export const updateEvent = mutation({
     timeZone: v.optional(v.string()),
     name: v.optional(v.string()),
     date: v.optional(v.number()),
+    endsAt: v.optional(v.number()),
     location: v.optional(v.string()),
     address: v.optional(v.string()),
     capacity: v.optional(v.number()),
@@ -156,6 +159,8 @@ export const updateEvent = mutation({
     validateEvent(updates);
     const event = await ctx.db.get(id);
     if (!event) throw new Error("Event not found");
+    const end = updates.endsAt ?? event.endsAt;
+    if (end !== undefined && (!Number.isFinite(end) || end < (updates.date ?? event.date))) throw new Error("Event end must be at or after its start");
     if (event.cancelledAt !== undefined) throw new Error("Cancelled events cannot be changed; create a new event");
     const deadline = clearRegistrationDeadline ? undefined : updates.registrationDeadline ?? event.registrationDeadline;
     if (deadline !== undefined && deadline > (updates.date ?? event.date)) throw new Error("Registration deadline cannot be after the event");

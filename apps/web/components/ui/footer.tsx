@@ -8,6 +8,7 @@ const footerLinks = [
   { href: "/myAccount/new-listing", label: "List a vehicle" },
   { href: "/contact", label: "Support" },
 ];
+const showPolicyDraftLinks = process.env.NODE_ENV === "development";
 
 export function Footer() {
   return (
@@ -37,10 +38,10 @@ export function Footer() {
         <div className="flex flex-col gap-4 pt-6 font-mono text-[9px] uppercase tracking-[0.12em] text-[hsl(var(--chrome))] sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Gearboxe</p>
           <p className="text-white">For the love of the car.</p>
-          <div className="flex gap-5">
+          {showPolicyDraftLinks && <div className="flex gap-5">
             <Link href="/privacy" className="hover:text-white">Privacy</Link>
             <Link href="/terms" className="hover:text-white">Terms</Link>
-          </div>
+          </div>}
         </div>
       </div>
     </footer>

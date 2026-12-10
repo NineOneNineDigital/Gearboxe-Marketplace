@@ -10,6 +10,7 @@ import { trustReason, trustText } from "./lib/trustPolicy";
 import { wantedIsPublic } from "./lib/wantedPolicy";
 import { attachPhotos } from "./wantedMedia";
 import { isUsStateCode } from "../lib/us-states";
+import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 const photoIds = v.optional(v.array(v.id("wantedReplyPhotos")));
 const messageText = (value: string) => {
@@ -45,7 +46,7 @@ async function notify(ctx: MutationCtx, recipientId: Id<"users">, senderId: Id<"
 export const replyToRequest = mutation({
   args: { requestId: v.id("wantedRequests"), year: v.number(), make: v.string(), model: v.string(), askingPrice: v.number(), mileage: v.number(), city: v.string(), state: v.string(), message: v.string(), photoIds },
   handler: async (ctx, args) => {
-    const seller = await requireCurrentUser(ctx);
+    const seller = await requireMarketplaceConsent(ctx);
     const request = await ctx.db.get(args.requestId);
     if (!request || !wantedIsPublic(request, Date.now()) || request.userId === seller._id) throw new Error("Wanted request unavailable");
     await assertCanContact(ctx, seller._id, request.userId);
@@ -75,7 +76,7 @@ export const replyToRequest = mutation({
 export const send = mutation({
   args: { conversationId: v.id("wantedConversations"), content: v.string(), photoIds },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx);
+    const user = await requireMarketplaceConsent(ctx);
     const thread = await threadFor(ctx, args.conversationId, user._id);
     if (thread.dismissedAt !== undefined) throw new Error("This conversation is paused until the buyer reopens it");
     const recipientId = thread.buyerId === user._id ? thread.sellerId : thread.buyerId;
@@ -145,6 +146,7 @@ export const reopen = mutation({ args: { conversationId: v.id("wantedConversatio
   const thread = await threadFor(ctx, conversationId, buyer._id);
   if (thread.buyerId !== buyer._id) throw new Error("Only the buyer can reopen a response");
   if (thread.dismissedAt === undefined) return;
+  await requireMarketplaceConsent(ctx);
   await assertCanContact(ctx, buyer._id, thread.sellerId);
   await ctx.db.patch(conversationId, { dismissedAt: undefined });
 } });

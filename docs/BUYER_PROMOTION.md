@@ -97,10 +97,11 @@ open below.
 ## Measurement and privacy
 
 The lead outcome is a **qualified buyer–seller exchange**: a verified buyer's
-first inquiry about an Active listing followed by a seller response, including
-an offer response. Count Reserved availability questions separately. The
-existing directional target of ten qualified exchanges in 30 days is for
-learning, not a release gate or a guaranteed outcome.
+first inquiry about an Active listing followed by a seller response. A seller
+counter, acceptance, or bare decline of an offer counts. Count Reserved
+availability questions separately. The existing directional target of ten
+qualified exchanges in 30 days is for learning, not a release gate or a
+guaranteed outcome.
 
 The admin engagement report omits pairs an operator explicitly excludes as
 test traffic or confirmed abuse. Exclusion and restoration require an audited

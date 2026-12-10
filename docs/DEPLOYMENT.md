@@ -358,3 +358,101 @@ For the later popup release, event checkout, inventory initialization, webhook s
 and payment recovery follow [Event payments](EVENT_PAYMENTS.md).
 Event staff assignments, historical roster/attendance migrations and on-site
 connectivity checks follow [Popup operations](POPUP_OPERATIONS.md).
+
+
+## Approved retention deployment checks
+
+The December 3 schedule is documented in `ACCOUNT_DELETION.md`. Deploying this
+change registers daily `retention:sweep` and `eventRetention:cleanup` jobs, plus
+the existing ownership-document cleanup. Validate them on an isolated backend
+with synthetic due, not-yet-due, held and unknown-date fixtures before rollout.
+Do not run historical destructive backfills as part of deployment.
+
+`RETENTION_FISCAL_YEAR_END_MONTH` (1–12) and
+`RETENTION_FISCAL_YEAR_END_DAY` (valid recurring day of that month) belong on the
+matching Convex deployment. Both must be deliberately configured before any
+financial purge is eligible. **Leave them unset now:** Gearboxe has not established
+a financial year-end. Invalid/missing values preserve financial records. Final
+transaction timestamps are recorded on newly verified payments/refunds; legacy
+rows without that evidence are retained for reconciliation. A first verified
+observation is a conservative upper bound on settlement, not an invented
+provider settlement timestamp. Event attendance requires a verified `endsAt` or
+cancellation timestamp; a start date does not start the one-year purge clock.
+
+Verify actual Convex and other provider backup schedules, retained snapshots,
+export destinations and access against the rolling 30-day target. Record the
+provider configuration and oldest recoverable backup as evidence. Register each
+operator export and dispose of it after use, no later than 30 days unless a
+specific reviewed hold applies. Application cleanup cannot delete external
+provider backups. After restoring a snapshot, keep access and outbound jobs
+blocked until account tombstones/deletions and expired-record cleanup have been
+replayed from the post-snapshot evidence; verify before reopening traffic.
+These provider checks are outstanding and must not be described as passed.
+
+### Account deletion replay after a restore
+
+A snapshot may predate a Clerk account deletion and restore a live Convex user
+without its tombstone. That can expose old listings and wanted requests before
+cleanup runs. Keep the restored deployment private, block writes and outbound
+jobs, and do not route production traffic to it during reconciliation. Record
+the expected Clerk instance ID **outside the snapshot** in the incident/backup
+manifest; never infer it from the restored database or the API key being tested.
+
+On the isolated target, invoke internal `users:auditRestoredAccounts` with that
+`expectedClerkInstanceId` and `paginationOpts: { cursor: null, numItems: 10 }`.
+Repeat with each returned `continueCursor` until `isDone` is true, including
+pages with no missing accounts. The action verifies the Clerk instance before
+querying each page, returns only account references, and stops on ambiguous
+404s, rate limits, API errors, or mismatched identities. Preserve every page
+result in the incident record and account for every restored user. The
+`missing` list is **review evidence**, not authorization for automatic deletion.
+Compare it to signed webhook/Clerk evidence and the incident timeline. For
+confirmed deleted accounts, replay internal `users:deleteFromClerk` one account
+at a time under the approved restore plan. For already `tombstoned` accounts,
+run `accountDeletion:restart` with the incident reason to replace missing
+scheduled cleanup jobs. Then restart cleanup for newly replayed deletions if
+needed and verify their public listing, wanted, and comparison projections are
+hidden. Reconcile post-snapshot account creations, messages, offers, and any
+financial/provider state separately; Clerk presence alone cannot recover those
+writes. Run the due retention sweeps after account reconciliation, verify holds
+and due-date behavior, and only then consider reopening traffic. The isolated
+restore drill, full replay and provider backup checks remain outstanding.
+
+
+### December 3 provider inspection
+
+Read-only Convex Dashboard inspection found **Backup Never** and **No backups in
+this deployment** for both the shared development deployment
+[`intent-setter-978`](https://dashboard.convex.dev/t/malcolm-nunley/gearboxe-car-bazaar/intent-setter-978/settings/backups)
+and production
+[`avid-walrus-227`](https://dashboard.convex.dev/t/malcolm-nunley/gearboxe-car-bazaar/avid-walrus-227/settings/backups)
+in project `gearboxe-car-bazaar`. The schedule control carries a PRO badge.
+No backup was created, schedule changed, upgrade purchased, or restore run.
+The rolling 30-day backup target is therefore not configured or verified by
+these dashboard settings. This observation covers dashboard-managed snapshots;
+it does not establish provider-internal recovery-copy expiry or inventory
+external exports. Resolve these separately before publishing backup promises.
+
+Convex's [Backup & Restore documentation](https://docs.convex.dev/database/backup-restore)
+currently limits manual and daily backups to seven days and weekly backups to
+14 days; scheduled backups require Pro. The built-in schedule therefore cannot
+meet the approved rolling 30-day target by itself. A protected external export
+with verified 30-day disposal and a restore drill, or an explicit revision of
+the target, is required before claiming that target. An upgrade alone does not
+extend the documented backup window to 30 days. Convex backups omit code,
+deployment environment variables and pending scheduled jobs; preserve and
+reconcile those separately during recovery. No external destination or cost has
+been approved yet.
+
+### December 8 isolated retention rehearsal
+
+PR #18 at `6cc678df` was exercised against a fresh anonymous loopback Convex
+backend with only synthetic records. The actual `retention:sweep` and
+`eventRetention:cleanup` functions removed due policy, audit and event-staff
+records, preserved scoped holds and not-yet-due records, and left an event
+without a proven end date untouched. Repeated sweeps were idempotent. A
+pre-sweep ZIP export restored the synthetic rows and IDs with
+`import --replace-all`. The disposable backend was stopped and removed. This
+proves the local sweep and export/import path only; payment-year rules,
+concurrent jobs, provider-managed backups, hosted webhook delivery, and the
+production recovery procedure remain unverified.
