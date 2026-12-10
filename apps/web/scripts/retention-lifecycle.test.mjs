@@ -38,6 +38,7 @@ function fixture(t) {
     const builder = {
       eq(field, value) { predicates.push(row => row[field] === value); return builder; },
       lt(field, value) { predicates.push(row => row[field] < value); return builder; },
+      lte(field, value) { predicates.push(row => row[field] <= value); return builder; },
     };
     const rows = () => tables[table].filter(row => predicates.every(predicate => predicate(row)));
     const q = {

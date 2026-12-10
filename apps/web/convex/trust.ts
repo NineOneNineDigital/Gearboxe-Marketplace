@@ -477,7 +477,7 @@ export const cleanupDocuments = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), before: v.optional(v.number()) },
   handler: async (ctx, { cursor, before }) => {
     const cutoff = before ?? Date.now();
-    const expired = await ctx.db.query("ownershipDocuments").withIndex("by_expiry", q => q.lt("expiresAt", cutoff))
+    const expired = await ctx.db.query("ownershipDocuments").withIndex("by_expiry", q => q.lte("expiresAt", cutoff))
       .paginate({ cursor: cursor ?? null, numItems: 100 });
     for (const document of expired.page) {
       // A preservation hold does not restore ordinary access after expiry.
