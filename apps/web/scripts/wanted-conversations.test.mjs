@@ -19,6 +19,8 @@ const wantedBoard = await import("../convex/wanted.ts");
 const media = await import("../convex/wantedMedia.ts");
 const mediaHttp = await import("../convex/wantedMediaHttp.ts");
 const { RATE_LIMITS, rateWindow } = await import("../convex/lib/trustPolicy.ts");
+const { validateVehicle } = await import("../convex/lib/vehicleValidation.ts");
+const { formatWantedAskingPrice, wantedListingAutofill } = await import("../lib/wanted-response.ts");
 const requestId = "request-1";
 const reply = { requestId, year: 2019, make: "Honda", model: "Pilot", askingPrice: 25000, mileage: 72000, city: "Durham", state: "NC", message: "I have a clean Pilot available." };
 
@@ -81,6 +83,33 @@ test("seller replies without a listing and buyer identity stays private", async 
   f.as("other");
   await assert.rejects(wanted.getThread._handler(f.ctx, { conversationId }), /unavailable/);
   await assert.rejects(wanted.listMessages._handler(f.ctx, { conversationId, paginationOpts: { numItems: 10, cursor: null } }), /unavailable/);
+});
+
+test("listing autofill can submit and display a cent price and approximate high mileage", async () => {
+  const f = fixture();
+  const city = "A".repeat(120);
+  const listing = {
+    year: 1886, make: "Benz", model: "Patent Motorwagen", price: 24_995.50, mileage: 1_200_000.4,
+    mileageUnit: "mi", location: { city, state: "NC" },
+  };
+  validateVehicle(listing);
+  assert.equal(wantedListingAutofill({ ...listing, price: 10.075 }).askingPrice, "10.08");
+  const draft = wantedListingAutofill(listing);
+  assert.deepEqual(draft, {
+    year: "1886", make: "Benz", model: "Patent Motorwagen", askingPrice: "24995.5",
+    mileage: "1200000", city, state: "NC",
+  });
+  await assert.rejects(f.mutate(wanted.replyToRequest, { ...reply, askingPrice: 24_995.501 }), /valid asking price/);
+  const conversationId = await f.mutate(wanted.replyToRequest, {
+    ...reply, ...draft, year: Number(draft.year), askingPrice: Number(draft.askingPrice), mileage: Number(draft.mileage),
+  });
+  f.as("buyer");
+  const { conversation } = await wanted.getThread._handler(f.ctx, { conversationId });
+  assert.equal(conversation.sellerVehicle.askingPrice, 24_995.50);
+  assert.equal(conversation.sellerVehicle.mileage, 1_200_000);
+  assert.equal(conversation.sellerVehicle.year, 1886);
+  assert.equal(conversation.sellerVehicle.city, city);
+  assert.equal(formatWantedAskingPrice(conversation.sellerVehicle.askingPrice), "$24,995.50");
 });
 
 test("seller reply rejects an invalid state before creating private history", async () => {

@@ -5,7 +5,7 @@ import { SelectedWantedPhotos, useWantedPhotoUpload, validateWantedPhotoFiles } 
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { mileageAsMiles, wantedResponseDifferences } from "@/lib/wanted-response";
+import { WANTED_MAX_ASKING_PRICE, WANTED_MAX_CITY_LENGTH, WANTED_MAX_MILEAGE, WANTED_MIN_VEHICLE_YEAR, wantedListingAutofill, wantedResponseDifferences } from "@/lib/wanted-response";
 import { isUsStateCode } from "@/lib/us-states";
 import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
@@ -44,8 +44,7 @@ export function WantedResponseForm({ request, onCancel }: { request: RequestCrit
   function chooseListing(id: string) {
     const listing = approvedListings.find(item => item._id === id);
     if (!listing) return;
-    setForm(previous => ({ ...previous, year: String(listing.year), make: listing.make, model: listing.model,
-      askingPrice: String(listing.price), mileage: String(mileageAsMiles(listing.mileage, listing.mileageUnit)), city: listing.location?.city ?? "", state: listing.location?.state ?? "" }));
+    setForm(previous => ({ ...previous, ...wantedListingAutofill(listing) }));
   }
 
   async function submit(event: React.FormEvent) {
@@ -67,12 +66,12 @@ export function WantedResponseForm({ request, onCancel }: { request: RequestCrit
     <div><h3 className="font-semibold">Respond privately</h3><p className="text-sm text-muted-foreground">Share basic vehicle details with this buyer. You can respond without publishing a listing.</p></div>
     {approvedListings.length > 0 && <label className="block text-sm">Autofill from one of your approved listings<select className="mt-1 w-full rounded-md border bg-white p-2" defaultValue="" onChange={event => chooseListing(event.target.value)}><option value="">Enter details myself</option>{approvedListings.map(listing => <option key={listing._id} value={listing._id}>{listing.year} {listing.make} {listing.model}</option>)}</select></label>}
     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="text-sm">Year *<input required type="number" min="1900" max="2100" step="1" className="mt-1 w-full rounded-md border p-2" value={form.year} onChange={e => setForm({ ...form, year: e.target.value })} /></label>
+      <label className="text-sm">Year *<input required type="number" min={WANTED_MIN_VEHICLE_YEAR} max="2100" step="1" className="mt-1 w-full rounded-md border p-2" value={form.year} onChange={e => setForm({ ...form, year: e.target.value })} /></label>
       <label className="text-sm">Make *<input required maxLength={60} className="mt-1 w-full rounded-md border p-2" value={form.make} onChange={e => setForm({ ...form, make: e.target.value })} /></label>
       <label className="text-sm">Model *<input required maxLength={60} className="mt-1 w-full rounded-md border p-2" value={form.model} onChange={e => setForm({ ...form, model: e.target.value })} /></label>
-      <label className="text-sm">Asking price, USD *<input required type="number" min="1" max="100000000" step="1" className="mt-1 w-full rounded-md border p-2" value={form.askingPrice} onChange={e => setForm({ ...form, askingPrice: e.target.value })} /></label>
-      <label className="text-sm">Approximate mileage *<input required type="number" min="0" max="1000000" step="1" className="mt-1 w-full rounded-md border p-2" value={form.mileage} onChange={e => setForm({ ...form, mileage: e.target.value })} /></label>
-      <label className="text-sm">City *<input required maxLength={60} className="mt-1 w-full rounded-md border p-2" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} /></label>
+      <label className="text-sm">Asking price, USD *<input required type="number" min="0.01" max={WANTED_MAX_ASKING_PRICE} step="0.01" className="mt-1 w-full rounded-md border p-2" value={form.askingPrice} onChange={e => setForm({ ...form, askingPrice: e.target.value })} /></label>
+      <label className="text-sm">Approximate mileage *<input required type="number" min="0" max={WANTED_MAX_MILEAGE} step="1" className="mt-1 w-full rounded-md border p-2" value={form.mileage} onChange={e => setForm({ ...form, mileage: e.target.value })} /></label>
+      <label className="text-sm">City *<input required maxLength={WANTED_MAX_CITY_LENGTH} className="mt-1 w-full rounded-md border p-2" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} /></label>
       <label className="text-sm">State *<input required pattern="[A-Za-z]{2}" maxLength={2} className="mt-1 w-full rounded-md border p-2 uppercase" value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="NC" /></label>
       <label className="text-sm sm:col-span-2">Short message *<textarea required minLength={1} maxLength={2000} rows={3} className="mt-1 w-full rounded-md border p-2" value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} placeholder="Tell the buyer about your vehicle." /></label>
     </div>
