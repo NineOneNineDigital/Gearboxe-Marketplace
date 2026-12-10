@@ -10,6 +10,7 @@ import { trustReason, trustText } from "./lib/trustPolicy";
 import { wantedIsPublic } from "./lib/wantedPolicy";
 import { attachPhotos } from "./wantedMedia";
 import { isUsStateCode } from "../lib/us-states";
+import { isWantedAskingPrice, WANTED_MAX_CITY_LENGTH, WANTED_MAX_MILEAGE, WANTED_MIN_VEHICLE_YEAR } from "../lib/wanted-response";
 import { requireMarketplaceConsent } from "./lib/policyConsent";
 
 const photoIds = v.optional(v.array(v.id("wantedReplyPhotos")));
@@ -54,9 +55,10 @@ export const replyToRequest = mutation({
     if (existing) throw new Error("Continue in your existing conversation");
     const content = messageText(args.message);
     await assertNoRecentDuplicateMessage(ctx, seller._id, content);
-    const vehicle = { year: integer(args.year, "Year", 1900, 2100), make: label(args.make, "Make"), model: label(args.model, "Model"),
-      askingPrice: integer(args.askingPrice, "Asking price", 1, 100_000_000), mileage: integer(args.mileage, "Mileage", 0, 1_000_000),
-      city: label(args.city, "City"), state: label(args.state, "State", 2).toUpperCase() };
+    if (!isWantedAskingPrice(args.askingPrice)) throw new Error("Enter a valid asking price");
+    const vehicle = { year: integer(args.year, "Year", WANTED_MIN_VEHICLE_YEAR, 2100), make: label(args.make, "Make"), model: label(args.model, "Model"),
+      askingPrice: args.askingPrice, mileage: integer(args.mileage, "Mileage", 0, WANTED_MAX_MILEAGE),
+      city: label(args.city, "City", WANTED_MAX_CITY_LENGTH), state: label(args.state, "State", 2).toUpperCase() };
     if (!isUsStateCode(vehicle.state)) throw new Error("Choose a valid U.S. state or DC code");
     await consumeRateLimit(ctx, seller._id, "message");
     await consumeRateLimit(ctx, seller._id, "conversation");

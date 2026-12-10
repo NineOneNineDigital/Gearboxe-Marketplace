@@ -7,6 +7,7 @@ import { PrivateWantedPhoto, SelectedWantedPhotos, useWantedPhotoUpload, validat
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { formatWantedAskingPrice } from "@/lib/wanted-response";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
@@ -112,7 +113,7 @@ export default function WantedConversationPage({ params }: { params: Promise<{ c
           {notice && <p role="status" className="text-sm">{notice}</p>}
           {error && !thread.canContact && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </div>
-        <aside className="h-fit space-y-5 rounded-xl border bg-white p-5"><section><h2 className="font-semibold">Original buyer request</h2><p className="mt-2 text-sm">{thread.conversation.requestSnapshot.title}</p><p className="mt-1 text-sm">Budget up to {money(thread.conversation.requestSnapshot.maxBudget)}</p><p className="mt-1 text-sm">{thread.conversation.requestSnapshot.area} · {thread.conversation.requestSnapshot.radiusMiles ? `${thread.conversation.requestSnapshot.radiusMiles} miles` : "Nationwide"}</p><p className="mt-2 text-xs text-muted-foreground">This original context stays with the private conversation if the request closes or expires.</p></section><section className="border-t pt-4"><h2 className="font-semibold">Seller&apos;s vehicle</h2><p className="mt-2 text-sm">{thread.conversation.sellerVehicle.year} {thread.conversation.sellerVehicle.make} {thread.conversation.sellerVehicle.model}</p><p className="mt-1 text-sm">{money(thread.conversation.sellerVehicle.askingPrice)} · about {thread.conversation.sellerVehicle.mileage.toLocaleString()} miles</p><p className="mt-1 text-sm">{thread.conversation.sellerVehicle.city}, {thread.conversation.sellerVehicle.state}</p></section></aside>
+        <aside className="h-fit space-y-5 rounded-xl border bg-white p-5"><section><h2 className="font-semibold">Original buyer request</h2><p className="mt-2 text-sm">{thread.conversation.requestSnapshot.title}</p><p className="mt-1 text-sm">Budget up to {money(thread.conversation.requestSnapshot.maxBudget)}</p><p className="mt-1 text-sm">{thread.conversation.requestSnapshot.area} · {thread.conversation.requestSnapshot.radiusMiles ? `${thread.conversation.requestSnapshot.radiusMiles} miles` : "Nationwide"}</p><p className="mt-2 text-xs text-muted-foreground">This original context stays with the private conversation if the request closes or expires.</p></section><section className="border-t pt-4"><h2 className="font-semibold">Seller&apos;s vehicle</h2><p className="mt-2 text-sm">{thread.conversation.sellerVehicle.year} {thread.conversation.sellerVehicle.make} {thread.conversation.sellerVehicle.model}</p><p className="mt-1 text-sm">{formatWantedAskingPrice(thread.conversation.sellerVehicle.askingPrice)} · about {thread.conversation.sellerVehicle.mileage.toLocaleString()} miles</p><p className="mt-1 text-sm">{thread.conversation.sellerVehicle.city}, {thread.conversation.sellerVehicle.state}</p></section></aside>
       </div>
     </>}
   </main><Footer /></div>;
